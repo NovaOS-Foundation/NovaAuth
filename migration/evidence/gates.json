@@ -1,0 +1,227 @@
+[
+  {
+    "case": "empty repository",
+    "expected": "missing locked revision",
+    "invoked_make": false
+  },
+  {
+    "case": "missing blob despite historical copy",
+    "expected": "a5c146f6689e5f6fd541794a30f05838b70f7cb3",
+    "invoked_make": false
+  },
+  {
+    "case": "false loose blob",
+    "expected": "auth object",
+    "invoked_make": false
+  },
+  {
+    "case": "false commit",
+    "expected": "missing locked revision 5c658da93fe5f0b68b410b374b92cb1e1688e64a",
+    "invoked_make": false
+  },
+  {
+    "case": "false tree",
+    "expected": "hash mismatch a4d1feabf548a5c72b4b856ce523c65acbd92f9a",
+    "invoked_make": false
+  },
+  {
+    "case": "dirty checkout ignored",
+    "expected": "accept",
+    "invoked_make": false
+  },
+  {
+    "case": "occupied output",
+    "expected": "occupied destination",
+    "invoked_make": false
+  },
+  {
+    "case": "valid gate",
+    "expected": "accept",
+    "invoked_make": true
+  },
+  {
+    "case": "missing repository",
+    "expected": "No such file",
+    "invoked_make": false
+  },
+  {
+    "case": "wrong repository",
+    "expected": "missing locked revision",
+    "invoked_make": false
+  },
+  {
+    "case": "edited input",
+    "expected": "auth input",
+    "invoked_make": false
+  },
+  {
+    "case": "changed mode",
+    "expected": "auth input",
+    "invoked_make": false
+  },
+  {
+    "case": "missing assembled file",
+    "expected": "novaOS/user/novaauth/src/lib.rs",
+    "invoked_make": false
+  },
+  {
+    "case": "symlink",
+    "expected": "linked path",
+    "invoked_make": false
+  },
+  {
+    "case": "hardlink",
+    "expected": "unsafe type",
+    "invoked_make": false
+  },
+  {
+    "case": "extra private file",
+    "expected": "mixed mode",
+    "invoked_make": false
+  },
+  {
+    "case": "extra source",
+    "expected": "mixed inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "shared network parser modified",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "wrong receipt",
+    "expected": "invalid receipt",
+    "invoked_make": false
+  },
+  {
+    "case": "missing receipt",
+    "expected": ".novaauth.json",
+    "invoked_make": false
+  },
+  {
+    "case": "extra system input",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/kernel/build.rs",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/storage/runtime.rs",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/ethernet/backend.rs",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/novakernel.lock.json",
+    "expected": "NovaOS input",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/.novacoreutils.sha256",
+    "expected": "system source inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "missing system receipt",
+    "expected": ".novacoreutils.json",
+    "invoked_make": false
+  },
+  {
+    "case": "extra directory",
+    "expected": "mixed inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "duplicate JSON key",
+    "expected": "duplicate JSON key",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/LICENSE",
+    "expected": "shared MIT notice",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/novaauth/service/profile.py",
+    "expected": "mixed inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/novaauth/tests/distribution.rs",
+    "expected": "mixed inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/novaauth/recuperation/tests/rfc9180.json",
+    "expected": "mixed inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/novaauth/service/src/sessions.rs",
+    "expected": "auth input",
+    "invoked_make": false
+  },
+  {
+    "case": "altered novaOS/user/novaauth/lab/guest.rs",
+    "expected": "mixed inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "altered components/.novacoreutils.json",
+    "expected": "invalid receipt",
+    "invoked_make": false
+  },
+  {
+    "case": "case mismatch",
+    "expected": "mixed inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "ownership novaOS/user/novaauth/src/lib.rs",
+    "expected": "overlapping authority",
+    "unit": true
+  },
+  {
+    "case": "ownership NOVAOS/USER/NOVAAUTH/SRC/LIB.RS",
+    "expected": "overlapping authority",
+    "unit": true
+  },
+  {
+    "case": "ownership novaOS/user",
+    "expected": "overlapping authority",
+    "unit": true
+  },
+  {
+    "case": "ownership novaOS/user/novaauth/src/lib.rs/alias",
+    "expected": "overlapping authority",
+    "unit": true
+  },
+  {
+    "case": "missing neighbour",
+    "expected": "mixed inventory",
+    "invoked_make": false
+  },
+  {
+    "case": "linked neighbour",
+    "expected": "linked mixed path",
+    "invoked_make": false
+  },
+  {
+    "case": "wrong neighbour permissions",
+    "expected": "mixed mode",
+    "invoked_make": false
+  },
+  {
+    "case": "restored gate",
+    "expected": "accept",
+    "invoked_make": true
+  }
+]
