@@ -35,7 +35,7 @@ class Status(unittest.TestCase):
             body=patched[start:end]
             source=STUB+'\nfn echo(args:Vec<String>)->Result<u64,u64> {Ok(match "echo" {\n'+body+'_=>unreachable!()})}\n'+profile['HELPER']+TEST
             (root/'test.rs').write_text(source)
-            subprocess.run(['/Users/thierry/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc','--edition=2024','--test',str(root/'test.rs'),'-o',str(root/'test')],check=True,capture_output=True)
+            subprocess.run([(os.environ.get('NOVA_RUSTC') or subprocess.check_output(['rustup','which','rustc'],text=True).strip()),'--edition=2024','--test',str(root/'test.rs'),'-o',str(root/'test')],check=True,capture_output=True)
             subprocess.run([str(root/'test')],check=True,capture_output=True)
             self.assertEqual((ROOT/'components/shell/script.rs').read_text(),original)
 

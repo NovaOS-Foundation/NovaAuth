@@ -31,7 +31,7 @@ class Transport(unittest.TestCase):
         root=Path(os.environ['NOVAOS_TMPDIR'])
         with tempfile.TemporaryDirectory(prefix='r2-transport-',dir=root) as directory:
             p=Path(directory);(p/'test.rs').write_text(source)
-            rustc=Path('/Users/thierry/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc')
+            rustc=Path((os.environ.get('NOVA_RUSTC') or subprocess.check_output(['rustup','which','rustc'],text=True).strip()))
             subprocess.run([str(rustc),'--edition=2024','--test',str(p/'test.rs'),'-o',str(p/'test')],check=True,capture_output=True)
             subprocess.run([str(p/'test'),'--nocapture'],check=True,capture_output=True)
 

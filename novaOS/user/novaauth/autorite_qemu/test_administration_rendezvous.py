@@ -11,7 +11,7 @@ class Rendezvous(unittest.TestCase):
         source=STUB+'\nfn poll(lane:&mut Lane,login:&mut Login,peer:&Peer,key:u64) { for _ in 0..1 {\n'+body+'\n}}\n'+TEST
         with tempfile.TemporaryDirectory(prefix='r2-rendezvous-',dir=os.environ['NOVAOS_TMPDIR']) as directory:
             p=Path(directory);(p/'test.rs').write_text(source)
-            subprocess.run(['/Users/thierry/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc','--edition=2024','--test',str(p/'test.rs'),'-o',str(p/'test')],check=True,capture_output=True)
+            subprocess.run([(os.environ.get('NOVA_RUSTC') or subprocess.check_output(['rustup','which','rustc'],text=True).strip()),'--edition=2024','--test',str(p/'test.rs'),'-o',str(p/'test')],check=True,capture_output=True)
             subprocess.run([str(p/'test')],check=True,capture_output=True)
 STUB=r'''
 use std::sync::{Mutex,atomic::{AtomicU64,Ordering}};

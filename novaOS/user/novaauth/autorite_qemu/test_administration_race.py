@@ -8,7 +8,7 @@ class Race(unittest.TestCase):
   code=PREFIX+'fn check(issue:rt::Message)->rt::Result<()> {'+body+'Ok(())}'+TEST
   with tempfile.TemporaryDirectory(prefix='r2-course-',dir=os.environ['NOVAOS_TMPDIR']) as name:
    p=Path(name);(p/'test.rs').write_text(code)
-   r=subprocess.run(['/Users/thierry/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc','--edition=2024','--test',str(p/'test.rs'),'-o',str(p/'test')],capture_output=True,text=True)
+   r=subprocess.run([(os.environ.get('NOVA_RUSTC') or subprocess.check_output(['rustup','which','rustc'],text=True).strip()),'--edition=2024','--test',str(p/'test.rs'),'-o',str(p/'test')],capture_output=True,text=True)
    self.assertEqual(r.returncode,0,r.stderr)
    r=subprocess.run([str(p/'test')],capture_output=True,text=True);self.assertEqual(r.returncode,0,r.stdout+r.stderr)
 PREFIX=r'''

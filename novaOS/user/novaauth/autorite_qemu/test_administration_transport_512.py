@@ -24,7 +24,7 @@ class Page512(unittest.TestCase):
   source=stub+'\nimpl Device {\n'+body+'\n}\n'+TESTS
   with tempfile.TemporaryDirectory(prefix='r2-page512-',dir=os.environ['NOVAOS_TMPDIR']) as d:
    p=Path(d);(p/'test.rs').write_text(source)
-   subprocess.run(['/Users/thierry/.rustup/toolchains/stable-aarch64-apple-darwin/bin/rustc','--edition=2024','--test',str(p/'test.rs'),'-o',str(p/'test')],check=True,capture_output=True)
+   subprocess.run([(os.environ.get('NOVA_RUSTC') or subprocess.check_output(['rustup','which','rustc'],text=True).strip()),'--edition=2024','--test',str(p/'test.rs'),'-o',str(p/'test')],check=True,capture_output=True)
    subprocess.run([str(p/'test'),'--nocapture'],check=True,capture_output=True)
 TESTS=r'''
 #[test]fn page512() {
