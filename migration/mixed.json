@@ -1,0 +1,1674 @@
+{
+  "novaOS/user/novaauth": {
+    ".gitignore": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368"
+    },
+    "Cargo.lock": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5a97ee8c3c86eb1d2722e534ab71eecf7bbfafc5f9d2dd06654a3e1f8ed35d00"
+    },
+    "Cargo.toml": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "3470530d84062ec87c3cfdd3c6b854b3a654a1e16492d421e02c819984bbc2ef"
+    },
+    "autorite_qemu": {
+      "directory": true
+    },
+    "autorite_qemu/acteurs_recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ffd6d89af48039040255bda3af4cd9cc603229c5e31aaca37c4127780c7d2732"
+    },
+    "autorite_qemu/administration_collector_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "53702ba446321a2c8bd265bbeb715e04f210daee1f9db011a974b78d89ed5a27"
+    },
+    "autorite_qemu/administration_commandes_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "cc054474f24a0b209632a3a77a1eeb47f693a25225ec74647dfdb68c386fd328"
+    },
+    "autorite_qemu/administration_epochs.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f5aefa6067f536ed04eb3de38689559695cc6435e755b614733468d199210d43"
+    },
+    "autorite_qemu/administration_events.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e49613c97d27186289b9ba67381f3dc85124742f3533233661c7eff195db55ef"
+    },
+    "autorite_qemu/administration_mutation_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f550142e927d45d1faf973fcfb674c1da6327954eadcbe230db428f270e54c63"
+    },
+    "autorite_qemu/administration_outputs.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "36fa5205bc3a016d0b9227f21df81de47150d9b6a10304213c12c9c1c1a56f43"
+    },
+    "autorite_qemu/administration_r1_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b2c62a83f2484134263689601e1d8f1a697070de56675b639e9e47d99f10a0af"
+    },
+    "autorite_qemu/administration_r1_resources.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "772065b4bb00e806b83d7ac933b9395ae7469fd7d279a9ae7180c229410f6e9e"
+    },
+    "autorite_qemu/administration_r2_duplex_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b8a714b770ba13be1c0d0856f387ee5bdc49b36d8ef5e0f52e62334ed4ec4b95"
+    },
+    "autorite_qemu/admission_exec.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "814663a1f5a58a14d053e57680b7500a34a73e85004c5732a49c75457a13162a"
+    },
+    "autorite_qemu/admission_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "40321e9aec32c558d675e6d0055fee69728bdd394bdd65be137d4cb2b55d8ad5"
+    },
+    "autorite_qemu/auth_ciblee.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "cf9bebad7201ee7b32cc89d7eea48f76d6397ba2d735c734c264b4d3a8a97404"
+    },
+    "autorite_qemu/auth_records.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "75f51dabf9f53a785ed673832bbd610ffd4635cca7e5003d37459b8b80446343"
+    },
+    "autorite_qemu/cache_recuperation_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "563ca2b4b091b42815c83cb68834998cacdef7a14a4bd56b511556c654f83884"
+    },
+    "autorite_qemu/capture_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c5122c5423540b630eaa8f8eb7c747ee6a3315f60e44f95b5ea3957b95f6a1fa"
+    },
+    "autorite_qemu/certificats.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "fe6de134c55ea812fad9e9584d416dfa9c24a297cbd7a3b2feef9c9a3c4c4d69"
+    },
+    "autorite_qemu/cles_recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "435632a48a7c4147dd76e5d4fd627c742b93ee94a2bacc23d9b096ef357f9a5b"
+    },
+    "autorite_qemu/detenteur.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ba1202739136a58fc6644a5100d4494852616d883289b7c7a7d748b50b71cad6"
+    },
+    "autorite_qemu/detenteur_v2.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "2d2d384693f5d03b0b069816a068c4624557f89813fe2a2295bfee1eb2ad8f03"
+    },
+    "autorite_qemu/exec_descriptor.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "cad32257e927968d40f25d00b0142f208db2d6c740503758921f64ee6b22bf90"
+    },
+    "autorite_qemu/exec_deux_vm.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "7cdc9927b2346a30f11381938a0fb9b3510e5e80079fe1bb7782830384d73181"
+    },
+    "autorite_qemu/exec_resources.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "bad7e76ec1f3a1184b514ff0b47bdaaa86cce6be07ab4fa6117c735a6c10b91b"
+    },
+    "autorite_qemu/exec_selective.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "8882878d25d70761fb91815786133d5c31b76e3735f3c9275ef95febf04482b9"
+    },
+    "autorite_qemu/exec_selective_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "d50b508264851562ff854d1f5477274f75b373450bd7c09e8216c2fd68dac356"
+    },
+    "autorite_qemu/exec_vm_debug.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "364dea7d424fd1bc55cabf125697dddd1c2cac8c839e12a89192577b264216ed"
+    },
+    "autorite_qemu/horloge_pause_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "95e5a1c589730b8f9a68e083313b53c419f43491a19eab7281a3b3b13e2640ff"
+    },
+    "autorite_qemu/horloge_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "f4602c7cc1843ad3740e1345e6d2a828d465536b20e43beeae15f385e98134dd"
+    },
+    "autorite_qemu/lecture_tete.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "db13e08c683dea2c726c0b66293dea46347dba0aa5063d545925af2644e83f41"
+    },
+    "autorite_qemu/membership_cold_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "013e7189d3e44266af4899924dc7351746a98b3b02675232efc49a5206e69b5b"
+    },
+    "autorite_qemu/membership_retirement.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "30edf5cfb31ba44ed2d12cd4d11509cdc89a468fe8579a1b52be5d2e75e871e6"
+    },
+    "autorite_qemu/membership_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "77af1e027019894298fa34b73a4dbce58cd6dd42d6aaec5a249bd965768eaaa9"
+    },
+    "autorite_qemu/mutation_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "433b39cf4bdeb79e18843e23258fffb5168fc4709262da0fca00eb6edf4298cf"
+    },
+    "autorite_qemu/parcours_recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "c3b802909e443b86fa71b494a10388bcdcfffbf88b8cb1a7bbb0300ba3c17536"
+    },
+    "autorite_qemu/recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "6b54477c5a79b2758c91cda4cb06e2f6e74ede7616517b466b7081bdd56789d8"
+    },
+    "autorite_qemu/recuperation_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "bad423d6e8307d37d146b8a4f78bbed05b7dee3ee3d89ba61dd4c6c8bbedbf27"
+    },
+    "autorite_qemu/references-administration-r2": {
+      "directory": true
+    },
+    "autorite_qemu/references-administration-r2/catalogue-public.json": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "48003c12055756d177188d76f930f970da4941be5f061fb136a96e7ea46f04c2"
+    },
+    "autorite_qemu/references-administration-r2/groups-en.txt": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "34f856a6516aeff3d7b380918c6cb9d7cf5b11391eff0b8dbb162971e1fcb89a"
+    },
+    "autorite_qemu/references-administration-r2/groups-fr.txt": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "4149de8fa151b21dff72768374dd0ef41491e8e5a343a31ad9eb0e811e2c2032"
+    },
+    "autorite_qemu/reprise.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b3cd51c4f04022b0adc6b731961d7d7c394ab96ba2ee3172c30db8dce5cd21a5"
+    },
+    "autorite_qemu/route_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "86d3f8e857a39b029364d14369cc8cbafeec3ba3b7e27fc6543fedb8a6d84ad7"
+    },
+    "autorite_qemu/rpc_recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "607d36867eaf3677d534cb6a1fde4159b9bc3874e0df3336f6efd3b88ca3c402"
+    },
+    "autorite_qemu/test_administration_auth_staging.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ad94e3bebe13b28f562c7341e969f50383f39f2acf72263515778c207bd7190a"
+    },
+    "autorite_qemu/test_administration_collector.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "10874ce04df6939743e6e58289dbba1dc88abf92ed0642f6b1211de49e50f2d6"
+    },
+    "autorite_qemu/test_administration_epochs.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "a53d2ed9a032699b966ec7fae6c3be9dd424a2b0abd0eb5f693ad730eb24f975"
+    },
+    "autorite_qemu/test_administration_events.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "24cb4717c1477a8cc21137e0680412ac0f7b71df681828389c8e0676ae7f82b0"
+    },
+    "autorite_qemu/test_administration_ipc_wait.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7d4f6fe826f740ed1806d233c689beee2114e6adcab5b64e49cac8765ac013a5"
+    },
+    "autorite_qemu/test_administration_modes.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "445ee384a2b9e50229b45bae211d2dc20d637a52ddd81aa91435f0230ae1af7c"
+    },
+    "autorite_qemu/test_administration_mutation_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "6baabaa13fd30d88888fd188ac74d8b5503a8a6e3634d944649fdd197b8a2aa9"
+    },
+    "autorite_qemu/test_administration_outputs.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "a41f07d5856b1ff8228f5fdbff97a7a636ef7b6f489eecb4d1756c219a11208f"
+    },
+    "autorite_qemu/test_administration_provisioner.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "bd54ebe93fbf507ca87e72ce43b2a28259233bbae4566e33cfedf9b24a8f27dc"
+    },
+    "autorite_qemu/test_administration_race.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "cd06ad527532f1e1c4b8dbafc71aae23960ece0eec251539a5f7f3761c770ca8"
+    },
+    "autorite_qemu/test_administration_rendezvous.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "d62ca00d164924905574eda7fb3458e87349b2e01699419cd3b3517cefe275da"
+    },
+    "autorite_qemu/test_administration_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "bd659af480dc97718683fbfc7d3f84469456df4deaeb799837931788a0007177"
+    },
+    "autorite_qemu/test_administration_separation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f24af69691cac97d7ffdf5005c8af5841a320070dfe3510ae7b758f072625066"
+    },
+    "autorite_qemu/test_administration_status.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "79706ec5ecdb3e7ffdb2535e9fa6f87541a4af09ccab3702b9476bbc34c44e18"
+    },
+    "autorite_qemu/test_administration_transport.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "95d9c7e6530d8f883d7dd2287e106abba7d8afb42714605f04ddea3b48837871"
+    },
+    "autorite_qemu/test_administration_transport_512.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ae92f79a612f16a4a9bf48a9629267e762ee77aaa4d1e68ffea3e2eb39463ee7"
+    },
+    "autorite_qemu/test_admission_exec.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "1011099bc502f529707a6776c210610dd017dc8d4af55b8620eed4f69cb4e628"
+    },
+    "autorite_qemu/test_auth_records.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "fcfb353d3b266d3116c99a5f5987571e385ccd97ec69743786907c96fe595813"
+    },
+    "autorite_qemu/test_capture_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "197e174d6a9fb9c4966badfb3b36757c3b12c80cc2e447b267c8d3696ca27934"
+    },
+    "autorite_qemu/test_certificats.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "161d69dcac784cf0e232ec26fdf167e4ccf61b0a7d364ac93fd7b6ad7270d6a9"
+    },
+    "autorite_qemu/test_cles_recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "8d16837ce06011a50dc43723e42540f3c719f5042d26b9436102c9ff5f5fc74b"
+    },
+    "autorite_qemu/test_detenteurs.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "4d6b51376130a112c026726e3b52fd3c873ea114dea9431edbe8b31521840ab3"
+    },
+    "autorite_qemu/test_detenteurs_v2.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "3aed05353b3bbc2386876279d10dde8eeaa4cf07eff826740ca0d7dfa50e074f"
+    },
+    "autorite_qemu/test_exec_banc.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "4edb15914429e7d8a64deb18d1ad9f5314c58df2093ae2e3f76f8021396359b1"
+    },
+    "autorite_qemu/test_exec_resources.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "287e8e8bee18a4a504bbaae595e903984191dee856b5a420806361d7010f4e29"
+    },
+    "autorite_qemu/test_exec_selective.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "1591362e128b60b37839fa4d8821a40ac94fb4f58d279db6280d8df9dd3de3ce"
+    },
+    "autorite_qemu/test_horloge_pause_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "13f2ccaff4722aac5e2a32e984414b388e6bbba447b63c6bbaa54343641a6a71"
+    },
+    "autorite_qemu/test_ipc_deadline.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "0cde8416f7d4e2a446ae67e3ef9f0e6e9c5a8451133322609cee6caf899acddc"
+    },
+    "autorite_qemu/test_membership_cold_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "a38551ff115f6428359fa265c51da8bcb2f42ed776d9abdef069d66fd3dbfcbd"
+    },
+    "autorite_qemu/test_membership_guest_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "62e127a63c576a754fb339a82ab223eca79716442c7002f11cbeba03f5c0768f"
+    },
+    "autorite_qemu/test_membership_interleavings.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e0179bfbbc02116e61a8ff70a4fb179f7b5506c8e20f41e1881bc77e57aa8851"
+    },
+    "autorite_qemu/test_membership_retirement.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7a589b73eb48b38471c44d6502398a76ab354359c7fa29617c23fd4daf47b802"
+    },
+    "autorite_qemu/test_mutation_rpc.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "834d0dd5afa4c7e1b0aaf99e53dd3f01f3726f300a1ae1f029a0ee98a78456c2"
+    },
+    "autorite_qemu/test_recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ceee03876ef9e9307edd0ace745998ef120427e6c4f74d811f6d87bca9a666ef"
+    },
+    "autorite_qemu/test_reprise.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "24bd63287fc751c952c54485a0703795844134a7acc1795c40766a38faf21680"
+    },
+    "autorite_qemu/test_rpc_recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "9217955e288ed58cbf62f71411e88c3ab37d21e05a73a59c67fc8a5266b36a83"
+    },
+    "autorite_qemu/test_selective_old_ticket.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "91e7ab633fb6831ecb1c28c6cf8f05cbec97da4c3cbe081e40288add7eb1e378"
+    },
+    "autorite_qemu/test_sonde_reference.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "6c67f8b8cdc6520b6bd8fa71074c7a1868a4b243ef319e7e4a3bf64da575be46"
+    },
+    "autorite_qemu/vecteur_membership.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "cf1b9910b4e77ac8ceb29ca4f37731dbe373889bc5f6f5929fa13eb77312cfdc"
+    },
+    "autorite_qemu/vecteur_recuperation.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e7a278e88c1717144edb8e54894f2637f48c8e39cf234cbb7e46f7a4c53b8f33"
+    },
+    "autorite_qemu/verifier_iso_sessions.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c16812346fc5b26b08a6120ef4f8ddbacacc7d86571d87498f908f8262832039"
+    },
+    "examples": {
+      "directory": true
+    },
+    "examples/administration_r2_volume.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "354808dd25b3ed42ed7406e58f99001ad65cc43408b3eb911b15c807020cccf3"
+    },
+    "examples/administration_volume.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e4fa905ec4597bfe533969a75db40e878f03a039730e2c7ad2558d2467af09f6"
+    },
+    "examples/exec_admission_volume.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "282a425f9a9c3bfa3d5cac484a79560574e3ca16198fc35f4588a46344775102"
+    },
+    "examples/exec_volume.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "1278f9c4256cd2e7d324e1d5abd165882f65fbadce99f96dc7a96a59832e1f4c"
+    },
+    "examples/policy_volume.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "47ee018ff9ec3836dcba86063db6fa45910394c33776a453c38cd357b460c58e"
+    },
+    "examples/recovery_inspect.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "aea9a48e22d5d4ff68e0578aa92a1ea51a7affe559bbd5821b187693eacbcd80"
+    },
+    "examples/recovery_vfs_volume.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "6a257b408704f357e6f0b547bbcbfb5c8d54f33e220ab8f1caf2bd413b73d243"
+    },
+    "examples/recovery_volume.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "85ce1d45c4087bc5a8fe84f26fd7f7a21e314d8d30158d2d9b0351606fd0760c"
+    },
+    "examples/relire_dossier.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ef6b43e6a7c640daf500ed41c0bdd7dd47e6982587f618ae16fe3ce7477f5d70"
+    },
+    "examples/relire_interruption.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "56eb18ee8f3e578c68d3692d3bb41287a4e371a4fc733fff27226393cf12560e"
+    },
+    "examples/relire_sessions.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b192ee590c91d2286b14871948292f2000e5fb823e084d5bb4b16f85a1f31b1a"
+    },
+    "lab": {
+      "directory": true
+    },
+    "lab/guest.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "7f02f80a208095cbe459fd80ff79905ec60a9940d3b98791715b8f58633f9cc5"
+    },
+    "lab/qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "77430ef87e1f7885cafa8b8dfa16ec1c4a1a404ee01152f58fd909f60acaccb0"
+    },
+    "recuperation": {
+      "directory": true
+    },
+    "recuperation/Cargo.lock": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "cfd3d55d8d2f963fe22098be486d16693abd20edd7889db87fdd5b95906f6fbc"
+    },
+    "recuperation/Cargo.toml": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b0d5cad84da35c92ddfe277c42a482e7661fb1a87c34bf119ac185959397858f"
+    },
+    "recuperation/examples": {
+      "directory": true
+    },
+    "recuperation/examples/capture.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "4797189c715f6879a90df8fc266b94818b0599b50f97f8754cae622f0bb79d6b"
+    },
+    "recuperation/examples/detenteur.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "15483f24688176296d9950e9b28768d04dbd7bd796fe19167f43640d9d96b1a4"
+    },
+    "recuperation/src": {
+      "directory": true
+    },
+    "recuperation/src/activation.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "3e8f8d91e7ef4814555ae6b943171ee3cb7fe829cf0e6dbdc4c7bf0f9b6d180b"
+    },
+    "recuperation/src/administration.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "4685053b52fe4dab936e831f41bf9087be478e2de176c520dafe98491fbc9c67"
+    },
+    "recuperation/src/context_v2.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "9499d350ebf6ebab8d89173121960e7ecc291bf6af1cd9c615fd7daab70f85c3"
+    },
+    "recuperation/src/exec_admission.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "53167bab18277bf216494aefcdef93dd6c98b8cf6eba0c9168b5cd6323abb7fc"
+    },
+    "recuperation/src/exec_descriptor.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e146e7ca18d3988b7e433359afd1c73302f77f72d7619cecd55eb74e3fb78a20"
+    },
+    "recuperation/src/exec_selective_message.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "d6d15bcc59c2d6b5de8de6135bf94130968d86a7258d56114b6c3f0c4f46851c"
+    },
+    "recuperation/src/framing.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "0e03dd8834accb8640ae3b30b27b7a7521dc973294c912048c61bf307b9107b3"
+    },
+    "recuperation/src/key_proof.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "6d477e8489c7beb489a1b9586715834f377fedce4a0b0af42856bbd65702771d"
+    },
+    "recuperation/src/lib.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7d3bb629e51ff4ce36dacea31fc690185bc6a106591f49bb6547b20ee5f37c0a"
+    },
+    "recuperation/src/membership.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "408338871f951bb6e581162b7a90f3b8abbe233035545bfa8866dbc77f86ca80"
+    },
+    "recuperation/src/membership_effectors.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "71e94a6b0751302863ac1c436f0f9adc82b91323af8b5db0a2a106fb03fbbbb4"
+    },
+    "recuperation/src/request.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "880b36b3ec67b7b28d2af0139eb399f699cada5568451f8c2b6575fbe5d89bc6"
+    },
+    "recuperation/src/subject_admission.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "67eac5b7146023fcc4384478ed2a3a665131f996b647410874718a553e949117"
+    },
+    "recuperation/tests": {
+      "directory": true
+    },
+    "recuperation/tests/activation.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "8b6e89993689d9e537e1d173a9f773d633ed520fe4ae80394388159c0382812f"
+    },
+    "recuperation/tests/administration.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "55c36251ae0e28eea88798fc02d176d54abd88386bb952e7f08f8971b355a316"
+    },
+    "recuperation/tests/administration_history.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c6e40b95ce8f3f3e11f3a03aa47c5bc8ebd11927fa0b588cf0caf4cda5129662"
+    },
+    "recuperation/tests/enveloppes.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "f4655f4f27e98e4a5979cbc615148818b2c4ed44c004cd1e833ed54d7f411c88"
+    },
+    "recuperation/tests/exec_admission.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "0e63555991907c9cff554ab220da30e4ed00ce936322f633e302126872a0610d"
+    },
+    "recuperation/tests/exec_descriptor.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5dadf1287998bd6e5020b1f83128e62dcf577a5b074ec9ecdff5767ca7ca71c6"
+    },
+    "recuperation/tests/fixtures": {
+      "directory": true
+    },
+    "recuperation/tests/fixtures/exec_descriptor_v1.bin": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "0001f3b1ec58e55c2497dd2965202fb75963d53e64e5f9c786f804f1d66e50c7"
+    },
+    "recuperation/tests/framing.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "2ef285023d4cc6831fbb21ae22474a81baf5a7c37dcc20496272548f5d02d702"
+    },
+    "recuperation/tests/membership.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "3827103ea2c5d03c79cad07a9682dcddfb41c76e7c4c8422e7f04fc99ecd9559"
+    },
+    "recuperation/tests/membership_effectors.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f1b090d42c31d9ea3663f53298633fe0603bce9bddfcb49b5466e5a4d65743b2"
+    },
+    "recuperation/tests/protocole.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "fedbecb79d637d725d181fa965a2ca13b5514d256190d33c331c767f4fe416ae"
+    },
+    "recuperation/tests/rfc9180.json": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "626322e7506f7c8036b67ab2a468563feebe6680adf114e15e6237029e8b786b"
+    },
+    "recuperation/tests/subject_admission.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "20de7ede7714259944121f8856b948c8875ce87f07333084cc3d900f649c6ff5"
+    },
+    "recuperation/tests/vecteurs.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "68c024044c314877dda2a9d2fbabd18fa5a17c9a7cf9f340de1338f0837f1cbe"
+    },
+    "recuperation/tests/vectors": {
+      "directory": true
+    },
+    "recuperation/tests/vectors/administration.txt": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "186d6f87c8daf4159248456bd173bef86781f1b8dda9cb2361ca30acfc91e81b"
+    },
+    "recuperation/tests/vectors/administration_history.txt": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e3d074c58fe7d5a8a6fe2298583808b0a431fba6470d0a7c19e4f131a787a8eb"
+    },
+    "recuperation/tests/vectors/membership.txt": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "a7b731fae6624ac36937601f212e45ba41620a6acd85f81df9f81d384e2c9742"
+    },
+    "recuperation/tests/vectors/subject_admission.txt": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5973a1d02882bdc8e8f6ff8f9519d0cd5ab9d9cadcdde20efe5cb55e4a40abc0"
+    },
+    "service": {
+      "directory": true
+    },
+    "service/.gitignore": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "306fd52e74fca6746e12acc750f232de15e71da917756a1270d74c91f5eb7368"
+    },
+    "service/Cargo.lock": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5f38e68dd27baf9bd8a62e214029ad1a52c94a0b7f49b23e0be26ba6f168ff2c"
+    },
+    "service/Cargo.toml": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7742f801e038759a9e6114117c8973784d7877420fcd1b2ee5b1cb219139d4a5"
+    },
+    "service/administration_bob_shell.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "11500897f8d3f6945f24b04b7f9477549f779e7b1fb746c2cf67fc9a23c4c6fe"
+    },
+    "service/administration_capture_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "2ad26393341290c50fa97d462c877d775dd25555fc55f016eb8d96335d03160b"
+    },
+    "service/administration_carol_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "6ef9ab07b6e4adf83b1039206450117ed6c90bfaee9ebd5debac78f0a925d264"
+    },
+    "service/administration_last_admin_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "43aad8ad27276b460f7fd34e03fe83bd2cee3ef1f3fc2ab42eb049286f19f317"
+    },
+    "service/administration_live_ticket_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "8cfac0451351b24147ff376be1470b7eab0e811ec97fa0acd51fab6b280f4b45"
+    },
+    "service/administration_locale_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b0cee9864cbd7f18e239b049f28c3ddbb3d09498a6d1833e078878ca1e56d67e"
+    },
+    "service/administration_output_probe.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7a14f5f858457da8748f0a26da54af9c7ad028c3310b63f9e8e291440058d021"
+    },
+    "service/administration_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "aabc29998eeb95bf01c32961354d43fc8bc4887a96267b0184ad259c76e9a17f"
+    },
+    "service/administration_r2_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ed0f08d20e65359bb51adac52c8c8c8c3330db4976c03a36be7a016b9fdf38ff"
+    },
+    "service/administration_race_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e136422e09971c2a8b7c1d498072a2b8be50aae5ad06ec65329eba216cc493d2"
+    },
+    "service/administration_reactivation_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "806a23622f472b4fdf68506df7aaafe95e9f730450d47d25216403dead2f599a"
+    },
+    "service/administration_refusal_trace.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "26bf325bc2911b27e493d99f91e26f83057a9528e1400f3136615cb938e958db"
+    },
+    "service/administration_rendezvous_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ac32ff11bd9979e652f02c237be9a877ebb40ae213876ee81cd08549e6dfbc41"
+    },
+    "service/administration_retirement_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7a9fa4da658d9f3ec129bda72b2fe646c5dc60b7c2f5a16a58f1385e818cd009"
+    },
+    "service/administration_routes.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "41fea231193aeb0512a3337fffda595dbd06f5877a0900d57a2e2a03ec981680"
+    },
+    "service/administration_routes_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "130b7f391645df4bc0e3cf940c006dca4fdeb6e4bc432c7e112a24e911113045"
+    },
+    "service/administration_security_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "1c4fb1d6663f5960f03954fd0a1dfc506dd65825eca2a8d4107dca6200a7a5a7"
+    },
+    "service/administration_separation_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "562fa0a0af9ef82013c0daa914d0bf8d85f5c55d72a0dee186ae935a9414a121"
+    },
+    "service/administration_sessions_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c4fc17fe1230fdbb965596136ed438309c471b0d15bf9d06cac8fd83a8ff2280"
+    },
+    "service/administration_status_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "85d546ba61d3559d77f64145606258c226e95b9934e6f33b6b889c7c6325a624"
+    },
+    "service/administration_tickets_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "bd20ec345f3781d2180eb14200d212d9269f29541e0a347d9a301ab60e8d1e20"
+    },
+    "service/administration_tls_trace.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5be0a2b0f7ed48c506efd46071a476b7330486699166eff81059e346bb896c49"
+    },
+    "service/administration_transport_512_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "426f6ade9806b1a0b9a43f3befad8721e9b2893e9766487ff5445e4647ca0c29"
+    },
+    "service/affichage_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "3c83bdf7ef18fc630eb59015bd1935f5fa3beec6db4149ff237af90af15f9226"
+    },
+    "service/auth_trace_profile.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "c9fbe49f88ddf506a0b3d9396bc7aa1485e5381a37c8056762c0b5a3816d4009"
+    },
+    "service/bail.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "ff4dcef6df65ce1e74da6fe8d7a2851d66643e2a8c61c2cefaf57982c19d0df6"
+    },
+    "service/bail_course_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "c2dee7c853b565862b71cab0e57b992ae7ccfed54431d32b16a80e84a4f072be"
+    },
+    "service/bail_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "d6a731334bb14386a2d5342b932c7bf902efb1db15d8f0f1edb2659dff63135b"
+    },
+    "service/budget-autorite.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "0b3ef54b311000ea06845fd0057f48146642efb41135c07dea82cf56d7c1b8c1"
+    },
+    "service/courtier_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "decd8be323ded44f4aa5e7b8813004d54117d9834229355b85c8da259f813fc2"
+    },
+    "service/duplex_fichiers_qemu.patch.gz": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f2bea151bbad13d110daaba0bc0df358f331bdc4bcb66553907994c6a5465c4a"
+    },
+    "service/empreintes_iso.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "b448d6b06f48e3ca1698fc3dd6240e552b545043fe32b4d472a4417a9a8750e7"
+    },
+    "service/exec_admission_launcher.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "b30677a806d056dc2c017f546a103ad64907e05d0fe0969020ae97cc550e205a"
+    },
+    "service/exec_admission_profile.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "61ea3abdbf45c3f04bf826c3d9fa76361e7a3c120540c37581f7ee401a9fda17"
+    },
+    "service/exec_membership_lab.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "64a49106214af81de1ecd3526f00db641fb9f53eedca6ca891d79d3a6238d506"
+    },
+    "service/exec_package_read.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "5f75d790bc7ad5cf07ebc81f1d7c3405aefc1203442406b66697d3c25d35dd2b"
+    },
+    "service/flux_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "8133c8eee4d548e523a920d5d8d6deb4ceb045f1b42b602c131339dd1a35f838"
+    },
+    "service/horloge-signataire.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "2cb2ce5c05398f5f73f4ac5bc6e9c78f41295f6695df017d65e8845d90412bea"
+    },
+    "service/incarnation-invite.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "2f2e4b20a1e19be77903820bba23f37fd306b4a7b632d7da0d176083da6c6164"
+    },
+    "service/lancement.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "6028225f8c63c21bf64a131c66247d05006e37627adda1dba07d259f328c3304"
+    },
+    "service/launcher.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "9a788a55529f42d8c81382c3c0150b81ea773b1d0591a78d042993524f96d424"
+    },
+    "service/lecture-dossier.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "11e4e754fe9cc4374e35c876e090fef14965aec5c05a8a4444521bfeaeb563f4"
+    },
+    "service/limine_hhdm_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "b8f706a167c650e925bc85a75934f47422fad85b9e246aabe57645368bcaf95b"
+    },
+    "service/limine_qemu": {
+      "directory": true
+    },
+    "service/limine_qemu/BOOTAA64.EFI": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "7b9cae50fc4649db9fb1ed48102c2b90d5df0ae2ad1113149d1b7f8707349b7e"
+    },
+    "service/limine_qemu/README.md": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "8b9c013b5ae63e08e76c8bab0182592b3a873f8199794c1bf57e19514605ce4e"
+    },
+    "service/limine_qemu/carte-complete.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "285c288e91628a6ae8685868736eea9e78726ce8024898bb5d7fdd5ef8db4e3a"
+    },
+    "service/membership_exec_origin.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ae574c9909b832591baca6140a4a882dccba689968e6bb8e7f5fb472872e50dd"
+    },
+    "service/membership_exec_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "13d04363d3e7ccb368c21d18d61c56a76fde7aa99c442a0051c16a377d9f4809"
+    },
+    "service/membership_exec_tests.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "01a6a0c475e307d6e3d3b17ce4008b6bc988dbee6945d219653548db3e302260"
+    },
+    "service/membership_io_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "061cbbd4b18e7a769b875ecd930dd296fcfee06b41e76d84f481a87c6bc2fb43"
+    },
+    "service/membership_io_queue_tests.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "837f4b97d7a365ce35a2bd48f06436480f42ab87d9c03e1a7fc11583862c2c70"
+    },
+    "service/membership_io_vfs.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b0df448938cd0ceff80b9085848a8d2e3f8b9e5e083d10f27b291e80d4cec6f0"
+    },
+    "service/membership_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "664cfb776986616ec8732e451732713554b830b6d46bafc0d2a1faac336990b8"
+    },
+    "service/membership_shell.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7e13fb2866348ae56b437b36db8939be9e46d2b06245a01f7448574c467c7476"
+    },
+    "service/membership_transaction_mock.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "885604747fc06d0aae738082eda0ae9d0e24f481b7f942d6b125a417a06587fa"
+    },
+    "service/membership_transaction_tests.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "944135381c07691c92ed122f89d253127052a24d0d1c9bd4bc3b25a5d5e8f4e5"
+    },
+    "service/membership_vfs.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "d7d585625726b0f826b3316d0838f0443e965b0ff0d7cc02be7e3fb13fbd5a78"
+    },
+    "service/membership_vfs_tests.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b3bfda86d1d71650d98cbffd118553980df4ee28bb7a5f7845458f6bdafb76e4"
+    },
+    "service/paquet_lab.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "48b0e92c8c3e8a95d0b9f0969df53486edc352ee55cf0f7d27896408b094fc05"
+    },
+    "service/paquet_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "962665458a58a03f0bff7135ade91eeeeda37eb168e0fba4e1616f0fe4c63c1f"
+    },
+    "service/policy_launcher.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "809125a75295507d8b37abace3d57bb15f79671840539746e4adf421be368bf1"
+    },
+    "service/policy_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "d68ee37820e3dc6be31e858f4228e4039fa0a4c0935c49e6338444654eb3d93e"
+    },
+    "service/politiques.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "d2813b61c51578b082f384ff5c4f2276232d653a0feb470dfc164d090e3da85a"
+    },
+    "service/profile.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "c4b19998c6b459af34eb29e60f1c56543598ae256b7b6ae49dd5bf9f0b6bb831"
+    },
+    "service/qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "e27d6631c60f5d73cd3419a6b6c59bb0726c54388c67756315ef5b0f95a05d75"
+    },
+    "service/qualify_membership_effectors.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ecba0477c46d911e06e26e09245dbeebf08d4709651d1e1b3bb7f46dc6b11922"
+    },
+    "service/qualify_membership_layout.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "63ee2dda0da171427f467f8d0872beeed629d99a5f27308268478078a5e26acb"
+    },
+    "service/qualify_membership_transaction.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "a8b9e7c4e852752bc3d8e9839c6fe8bf697d902528a1f762a424dbf505da94d3"
+    },
+    "service/raccord.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "de5a941d34203932c326146735ccd894c8816a4932af6b7797a4fa0116e06c78"
+    },
+    "service/recovery_vfs_launcher.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "6060dfc21f63590f11a760fc9298fb788ccfac0214f4806a68a0c716a012a814"
+    },
+    "service/recuperation-2sur2.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "61decbb713ff8994824d2c5ebb53ec1dbd4ab74567bc381553bf0ea3c21664b3"
+    },
+    "service/recuperation-activation.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "891842ec1dad4c9e956d29c1ab9e8853989fb3b9a3acc917c8bb2d9ad7c2792a"
+    },
+    "service/recuperation-triplet.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "6f9733447228de6a074d4b617c88914d9326e33feae9a73602d0f80e63ac47d6"
+    },
+    "service/recuperation-vfs.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "940513d68343dc3dead4a4322494afeca6e433239d4c702551b95cb3453f0796"
+    },
+    "service/recuperation-vue.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "c0669a9fb9124be15e098bad93d90316ad2e7cc2458aa6e25a47d5a9ca6bc9cc"
+    },
+    "service/recuperation_vfs.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "0bcc093e44e0a44fa25536b22c449a57e8a01a8d151ac53447e2fa4cbc54ca86"
+    },
+    "service/reponse-retiree.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "df66fb1c8bc24317dd6b183dce15364e70cb8045bdb68a956d4f3ad4899f5979"
+    },
+    "service/selection-smp.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "813d3e07e275e1dd7923602f801764133b1bce33fd64eaa5ad32facea3543e54"
+    },
+    "service/selective_exec_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "270ad5d04f9211b2b5a057c57a9305ea42d75722abcb68ed1cee1725ef30be57"
+    },
+    "service/selective_exec_scope_vfs.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "8cdb2196f7ae35ec5f6e50fb88210dfe9d26785e170517d53e2b9fc58eb13c16"
+    },
+    "service/selective_old_ticket_profile.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "4166847d0324431e3f95c9285ffcf2bdc714c11614ae33e0a5c890627cc2e68c"
+    },
+    "service/session-expiration.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "457ce7820b91acfff0b1f983e7d105fd4fd0e2f0a0d551f7eb6f07e7534bcb57"
+    },
+    "service/shell_launcher.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "2969f43aa9227ffa93c02a1c39063699b1124a0837eb2508695145a0534dd97f"
+    },
+    "service/shell_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "a5922de784da025085577f7037a27974a84a44bd8765d5860f54a11701e099fd"
+    },
+    "service/sonde-transport.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "1df22eb912a602d7cc3bfbd325b033d890860ffd0e13497881da18bde0d59072"
+    },
+    "service/sonde_selection_smp.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "955013ec0d2293a368af6c4e949aab0d0926674e2cf1bd6e276b41ed34762730"
+    },
+    "service/src": {
+      "directory": true
+    },
+    "service/src/admission.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "307b09c988eb4d11fc30af78e33b13f2b3408bf67f0ed549ddc7aace036f8990"
+    },
+    "service/src/bin": {
+      "directory": true
+    },
+    "service/src/bin/client.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "913b615574267a4efddde1c95cdf0d5e688180ebd52a17dec965717debf17d48"
+    },
+    "service/src/bin/common": {
+      "directory": true
+    },
+    "service/src/bin/common/administration_bridge.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e0a2a31595ab421dd939fa21c86d3579be0235f58cdf6d40f72dcc6bb10f0b6e"
+    },
+    "service/src/bin/common/administration_channel.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e34ce23d9acc2e595d000db49ddd5bd78d3f2a0569af03bbbe65070cf438f8fc"
+    },
+    "service/src/bin/common/administration_factors_lab.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "ffda630dfc9bc42c4b0ad8f99026d42801bf1279c9bfa4463d0c90be71bbedaa"
+    },
+    "service/src/bin/common/administration_mutations.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "806d696aa1b885c77c798b685bbaf06086433a126390243c4e8aa9e56904969a"
+    },
+    "service/src/bin/common/administration_registry.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f6e21314a7bbbd43bbb8d4459edb5bcd305c9080724d6d654902ad6d2abce827"
+    },
+    "service/src/bin/common/administration_retirement.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "a70fe1dbeb3e9b1772e8d7aa00bad146eb63b1e593fd55a65eefd069188a4255"
+    },
+    "service/src/bin/common/canal.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f78289709e3d9cc58664b9086a860f07d8573820b3dfe15d2dfc82e2482ccfae"
+    },
+    "service/src/bin/common/client_api.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "337cb72112491becdffc1db26eba308929cf99bc2ccbdbb293a3d401808a1e5b"
+    },
+    "service/src/bin/common/exec_admission_bridge.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c7cdde5ff9339ef3ad8d50b8af27742f4a0fadc85c103ac72563380888ec0f49"
+    },
+    "service/src/bin/common/exec_admission_guest.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b6b6791377e3b5ca893267f3a9504ca781baec35bf482e45f780f1eee85621d7"
+    },
+    "service/src/bin/common/exec_selective_bridge.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "19c6d5eca81ad1fc39b7b08aa4ae3b0197d2a70fbbc773b5358e960da51af01d"
+    },
+    "service/src/bin/common/incarnation.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "076db7e6b8862486e64dad3440550e6e3c3f79c293d2591f5c77a7d18ffe217e"
+    },
+    "service/src/bin/common/ipc_deadline.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "2e6ca3de485c2d13c0403d5c7ef2e0575381e731d894bf4b3af1bc06ca71edfe"
+    },
+    "service/src/bin/common/membership_bridge.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "38706aec13dbc8da4487b7cfa8f640f1e42bd632bfa9e982d283c51bae7963bd"
+    },
+    "service/src/bin/common/membership_exec.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "0673e63699b1ae89ac48c64ad3abea86cebf8d74ee42620c2c49f0435039882e"
+    },
+    "service/src/bin/common/membership_exec_gate.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5b6f711f077e0c847b088a8baf55de7c91228ff6e89d3aae206424bd0cd50b9f"
+    },
+    "service/src/bin/common/membership_io.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "3d041dbdd4335c2dc59c27c8cf78a08ef0c8e066ea616a3678a3a91ebf16dd08"
+    },
+    "service/src/bin/common/membership_transaction.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "00f9ec13eab8bd2076c71dffcfb83e83eef8c8bd5271ab1b95d13804ac2da2db"
+    },
+    "service/src/bin/common/mod.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "64cb3ca175413e5c1b537bb45072bece8fc8eff61cf31e30e23620d22ef5da81"
+    },
+    "service/src/bin/common/mutation_bridge.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "68dd5610c7d4bb03589feb4f6a7f572dbd5bb734c6fdb43c6a0ee33c3e4866c0"
+    },
+    "service/src/bin/common/no_heap.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b58f6bd54c9db9010277b6dc54a3670caf206911d3e7617925a08937d0ea820d"
+    },
+    "service/src/bin/common/policy_app.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "a8f6895a936dc2819aeb8e5bc3a312cfb89cf3b06885092f76b24e1caf977df0"
+    },
+    "service/src/bin/common/policy_signer.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "4c7281f78bd187e7ddc0875d9fb5fa5ae0b77216a3f8937b7b6454ccc60b067e"
+    },
+    "service/src/bin/common/recovery_bridge.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "2e41dae896f7a85bf6418289e542c378c4d46184f7c62410dcda401ea4c122c3"
+    },
+    "service/src/bin/common/recovery_capture.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "6574b309498d601f61ad15e60b45c07ab9446ccec2972a501d553beada600148"
+    },
+    "service/src/bin/common/recovery_folder.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b60abdbb969505946e1abe2ceb2f82d74f3fd7882368379bc1ae478522717890"
+    },
+    "service/src/bin/common/recovery_guest.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5d6a57c7854dd8d8930a32b20cb01f3497403c28a328dfcfd7bbba902aa0af8a"
+    },
+    "service/src/bin/common/recovery_mutation.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "6a6b75451cca3b2398b97c347d9376056470a4f9516e2d85e7bd1e28b7ed0f3c"
+    },
+    "service/src/bin/common/recovery_rpc.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "da43064980102903c3d3c5e9f4cd7d4e5e1d08fe6e504dacde87064d989e4cab"
+    },
+    "service/src/bin/common/recovery_signer.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "40142c6bfa68b6483d39d7fe2b9b83f6586745c2a9e4bf5e2116bd0ddd038304"
+    },
+    "service/src/bin/common/recovery_store.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "757f94ac71f8d5a62b4e6a9e4553bec15829cbb00fc9c826dd6b8ebe7f79449f"
+    },
+    "service/src/bin/common/recovery_view.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7625c08097532dd348eb2a60071d017f98689ed52b62dc8b1f9f24a6e2cbbe0f"
+    },
+    "service/src/bin/common/selective_exec_finish.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "604f6c05d0e1691c215de3f6de2c1b1cce78bfca35befbb0899f4afefbdbe816"
+    },
+    "service/src/bin/common/selective_exec_guest.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "29bdc2987b364587d4a06a354c3a65d03046a4239af991a9d3296c3c76ff4cd7"
+    },
+    "service/src/bin/common/selective_exec_pump.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "822598e3cab575de5eed1b8d31d3ef5c62bfa89a649f00ab7a958baf86ae1425"
+    },
+    "service/src/bin/common/shell_verifier.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "1c6fb7fc7efe80c5c63bfcab34d6bd850667ed7e9a6c459433b42700e8a5c346"
+    },
+    "service/src/bin/common/tete.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "43511672fe5a735f5a354dd7a1df0ce3e57d81d09c68973ad5b37067f78261cf"
+    },
+    "service/src/bin/common/view_heap.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f231475d42e2419861eacec192363ce97b634fe50ee20d1ea277af5c01e967dc"
+    },
+    "service/src/bin/exec-relay.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "229a4e3cc1b2e5130f8cf38e4e1a3d4c626c2ccab1f89799d78ed2ca8453f624"
+    },
+    "service/src/bin/policy-app.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f04a0dd91609f1caeb0e1dfbdb889e1c749637cd79c53acc5b24a718f9c29d7e"
+    },
+    "service/src/bin/policy-update.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "4d4a78522e057edefe119d2b4187524a1a7745dcf8ef38856d58d08e585f8d41"
+    },
+    "service/src/bin/recovery-alice.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "a8efd4cf168ae3aaa960d7c95a79af874e38bf14da3b1466664c353857876a54"
+    },
+    "service/src/bin/recovery-bob.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "bd5e117e362eed1f894e95712cb4a7b0216c7c7033a51f974467775bf8423e15"
+    },
+    "service/src/bin/registre-incarnation.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "819ee094cb7d28bf54b90d1a8b44483a00d617045d0a9bc900403569f9edfac1"
+    },
+    "service/src/bin/shell-signer.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "13c37eccf4d94fdf7ee6801452c4e32a47acfd635ed6569bcddd451f459d3a2d"
+    },
+    "service/src/bin/sign-alice.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5c1e4464cd9baf607af50a0db6940501718395cdd8b75cfd58a654c013e40009"
+    },
+    "service/src/bin/sign-bob.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "611e6d44734bdf6dec15299caa1716cffe948ad5bfae635b5c0656ebcc145d5a"
+    },
+    "service/src/bin/signataire-incarnation.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "698415dff5f21a7cd609dcc485510e10719e2887a6a455557e0401ddd6030960"
+    },
+    "service/src/bin/verifier.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "6aafce7438a930ff9d8c05850e3f3329f1fc00b4ff54076dddc4afb9b35f3068"
+    },
+    "service/src/cipher_cache.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f0edb1d9ed61d7c064ea6a945523a4ca6238ad521990b89d7964555cdd51286b"
+    },
+    "service/src/epoch_sessions.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "3572e91e11d515ec77bbb41ce3ae8257f0b9b5168e69eda3f808d669cdb75901"
+    },
+    "service/src/lib.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "dc776d957fa79aa682526f2383fa407862abb0da450ad8147c839df3834a5902"
+    },
+    "service/src/sessions.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "b81d3e30e1941aea5e424fd4f6b20cabd367138f3d48d0eeca21360c1da67657"
+    },
+    "service/tests": {
+      "directory": true
+    },
+    "service/tests/admission.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "bff53502ff597084ffd2970739d62bb6d2d3eaaf250a11af3e44113594b9243a"
+    },
+    "service/tests/cipher_cache.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5df8d5599b2de2afef5dc411a5ee72988219bb0b46191e520bd7e0eab38be544"
+    },
+    "service/tests/epoch_sessions.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "69368e4918d76ffa4eeaaa5a81adec39dccb35265a842d65748e704b85bae657"
+    },
+    "service/tests/possession.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "519b3c202e0ba31ce3b746762618204868f25c68b2e3321914b9c768afb84002"
+    },
+    "service/tests/sessions.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "9bbe917be2452d9d2abebd10799831e308a095d93e5440270a17e0d3f05b41fd"
+    },
+    "service/tete-independante.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "10402b2fb62234a998adc973e5a7ade9376b803aca5a6fac87becc63136c11f6"
+    },
+    "service/transport-incarnation.patch": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "e6faa939e9d17ce3fa519fb570e2a4053effdd4baa2e9f1b38e84cbefe96430b"
+    },
+    "service/triplet_effecteur.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "c8bdcf76628f5ca61d0268dec8db77756a0fbe77699a7f3a9e661ab508e26a97"
+    },
+    "src": {
+      "directory": true
+    },
+    "src/administration.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5bd642542bb3d2bbeb076ddc44186a38cd0aa69ab386bb48f74bf920da16c97a"
+    },
+    "src/distribution.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "518bcebe1fdc9efe1858f33443c25f55df81d1291bcd35be5612a49d0703f57b"
+    },
+    "src/enrollment_catalog.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e5eedde02ba9f4417126a12ff4253ed6ab503c2f4a3919cb665ddfd0d4b60b43"
+    },
+    "src/exec_file_scope.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "aefce5f5ddb213d1eb920c99a3b446828b436fa4e7cba64dc04ae2b3ac8fb3d3"
+    },
+    "src/execution_identity.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "bbeed51605bfaf01f467760117ce36a36b33a0de589691c5f4f25a2d996e2ea2"
+    },
+    "src/execution_selective.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "21acc7d758f3a407974578c786df049fbcfc644f33aae036395a45ed5f8f91ed"
+    },
+    "src/lab.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "d78026f596f7592350f6925ea03d3aef1d63c7359e1af3d3f5c61e334e04c7f8"
+    },
+    "src/lib.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "8bb26832296d16c5ad337fa865c6c22941a2ff30f50fd4a98822dc533fb59a7a"
+    },
+    "src/membership.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "e2739c78256d57b12236d938ed38f8b36d3fb3d1a9380d1fea0c69d4fd336160"
+    },
+    "src/paquet_elf.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "d296168426d55fb39ba3d7666d7c1dbe536f25b4fba1af32e3bd1003759b1f1d"
+    },
+    "src/policy.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "2852e63268d9f4178170a0957bb96b79af06834068864d97292c5a4deae3d224"
+    },
+    "src/recuperation.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "029784dc01ba1374ad78834beb0fdee9145ecfa0f24971cf3a6bc2a21f0e0aa1"
+    },
+    "src/recuperation_port.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c3c3a67060e8dbffb6b6af5aec34cf05e635dfca07a9a05ae9a879a6bb6b3cd7"
+    },
+    "src/recuperation_store.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "664dfc53c13b9324c91340ad8f3da9e950c9803e3fd1bb9a48d060b261795519"
+    },
+    "src/recuperation_view.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c4ac726e86166b6ab7617229b374c4b3bbe454330a67e2e18de5e0e06d81edca"
+    },
+    "src/snapshot_digest.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "d0675cca1de95d9404d27f068855511cefcc2ef33f5618ee59b44a42c905bc60"
+    },
+    "tests": {
+      "directory": true
+    },
+    "tests/administration.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "01933f123d0dbbcbb1c9a909cf19fa2e3aa5018c1aad6014cc1a6147eb9523ca"
+    },
+    "tests/distribution.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "2816b4b9cbec155c4b09cb4296fc093fbe06a8da0f954cd734719b54473b505f"
+    },
+    "tests/exec_file_scope.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "0221f3758ec67bbf68ae006eb9b833204f8b47ce04a16307499dc7cccfd0d8a8"
+    },
+    "tests/mandat_differe.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c36dfe2dfdddd8891d53b33fbdbf47f69e7d906c81f4426b523d92921d73cf73"
+    },
+    "tests/politiques.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "3059abeaa821a2b61ded98cfaae2f3e2c1e62f245e0a006136b3a6900190d23e"
+    },
+    "tests/recu_dossier.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "8e47d877ac08d8396d903b706331154fd2edf06c52d5f5977d61e6e3254d9e36"
+    },
+    "tests/recuperation.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "3d962e0e3f7c27e97ec506c8bbe51e666201fa44766302221ca31204e0e43ce0"
+    },
+    "tests/recuperation_dossiers.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "9758f014325c31dcbed25a182b9d2d9846a955bed6f8c7fa30bb4ac91a496e5d"
+    },
+    "tests/registry.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "d82bc402af7f554c82c16aa54dc7e613a93033c1539ba13b4cec5e6e6ec5b86a"
+    },
+    "tests/support": {
+      "directory": true
+    },
+    "tests/support/autorite_recu.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "f9ebc563f035954e17789c31bf28a2a166c726a1f3c94c803b6a9e9c901ef35e"
+    },
+    "transport_qemu": {
+      "directory": true
+    },
+    "transport_qemu/adaptateur.py": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "253f6d6ac064e1213152200b045f83138ff4cf7a7fe57d9263ccb92224d1f1ff"
+    },
+    "transport_qemu/adaptateur.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "7aec8a47873e2fa59382ffd967a06cf1c7866e82fbc65727a14d916a793fa4f2"
+    },
+    "transport_qemu/cellule.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "322ed6d5f4ce4fb1c73d48192628019b6d24225da02efbdbf4d044701f3b318b"
+    },
+    "transport_qemu/essai_qemu.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "0e35d1724975a57bba3365c021484b1140c715a08ea4da94184ae8d2495f674b"
+    },
+    "transport_qemu/etat.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "5d3b13375d6ed02e0b243567d6f985c7dcc8719e4f5edfabd2aa9c34da533746"
+    },
+    "transport_qemu/mesure_memoire.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "0e1170a1134f8a29fb11ea9030a303a1b904a73c8063a2be4327a17ee2bb48d9"
+    },
+    "transport_qemu/port_invite.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "c667a4d9bbf2648cb7aa541be6a339bdbb8e79d7ae37b2f26bab0d73e3eb19b6"
+    },
+    "transport_qemu/qualification_tls.py": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "d3155e68cd35dce1263dc374e073b4adad79d6158f561e429cca7902c4a69fc3"
+    },
+    "transport_qemu/sonde.rs": {
+      "mode": "100644",
+      "owner": "NovaOS",
+      "sha256": "5844f9243e3dbf0b85621c83959c46af745412f5c999fb5e235c853ddd65bf30"
+    },
+    "transport_qemu/tests.rs": {
+      "mode": "100644",
+      "owner": "NovaAuth",
+      "sha256": "917b5941319652a889a162df9b09df75d0fc9e425db98596422c3e625cbd4092"
+    }
+  }
+}

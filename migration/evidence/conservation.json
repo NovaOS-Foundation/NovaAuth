@@ -1,0 +1,28 @@
+{
+  "additional_commits": 6,
+  "base": "af302a9b0b63df88b9b808914c21ad4ffd4691de",
+  "ignored_inventoried": 6,
+  "ignored_logs_preserved": 2,
+  "projection": "5c658da93fe5f0b68b410b374b92cb1e1688e64a",
+  "rebuildable_caches_excluded": 4,
+  "replayed_mapping_sha256": "59ee03d81ce615555ae2c1f690d09567ed0e86b945b6b0c8081f5e6d6d8fa19f",
+  "restored": {
+    "commits": 1147,
+    "extra": 13,
+    "fsck": {
+      "exit": 0,
+      "stderr": "",
+      "stdout": ""
+    },
+    "ignored": 6,
+    "independent": true,
+    "inventory": 114,
+    "new": 87,
+    "objects": 27979,
+    "refs": 128,
+    "states": 10,
+    "technical": 5
+  },
+  "scope": "Counts at the source backup snapshot. No recovery claim for operational secrets, external targets or reproducible caches.",
+  "tree": "2c3417486bc5ed9e73a268b8e2ea51542a15128e"
+}
