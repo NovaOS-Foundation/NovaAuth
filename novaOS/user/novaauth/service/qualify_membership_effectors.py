@@ -75,9 +75,11 @@ politiques-lab=[]
     prelude="""
 mod execution {
     type Pid=u64;type Res<T>=Result<T,u64>;
-    const WOULD_BLOCK:u64=7;const LIMIT:u64=6;
+    const WOULD_BLOCK:u64=7;const LIMIT:u64=6;const DENIED:u64=5;const REVOKED:u64=10;
     struct Binding{holder:[u8;16],domain:[u8;16],installation:[u8;16]}
-    struct Ticket{issuer:Pid,binding:Binding,scope:[u64;3],remote:Option<()>,unchanged_state:u64}
+    struct Ticket{issuer:Pid,binding:Binding,scope:[u64;3],remote:Option<()>,unchanged_state:u64,membership_origin:[u64;3],revoked:bool,pending:bool}
+    fn invalidate(t:&mut Ticket,_:u64){t.revoked=true;}
+    mod authority {pub(super) fn pending(t:&super::Ticket)->bool {t.pending}}
     struct Process{exec:Vec<Ticket>}struct Processes{slots:Vec<Option<Process>>}struct Core{processes:Processes}
 """
     with (destination/'src/lib.rs').open('a') as out:

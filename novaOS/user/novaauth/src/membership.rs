@@ -62,3 +62,17 @@ impl View {
         Ok(Image{installation:item.id,digest})
     }
 }
+
+impl View {
+    /// Le paquet reste personnellement installé et attesté. Cette origine est
+    /// une restriction supplémentaire : lecture de CE paquet par CE groupe.
+    /// Elle n'attribue aucune capacité administrative ou de fichier à l'enfant.
+    pub fn executable_origin(&self,grant:Grant,image:Image,object:u64,group:Id)->Result<Source> {
+        if grant.head!=self.head || group==[0;16]{return Err(Fault::Denied);}
+        let owner=self.state.user(grant.owner)?;
+        if !owner.packages.iter().any(|p|p.attests_object_image(object,image)){return Err(Fault::Denied);}
+        let permission=self.permission(grant,image,grant.owner,object,Origin::Group(group))?;
+        if permission.rights&crate::policy::READ==0{return Err(Fault::Denied);}
+        self.source(grant.owner,group)
+    }
+}

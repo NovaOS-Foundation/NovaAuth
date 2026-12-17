@@ -80,3 +80,5 @@ def install(root):
 
     import runpy
     runpy.run_path(str(root/"novaOS/user/novaauth/service/membership_io_profile.py"))["install"](root)
+
+    runpy.run_path(str(root/"novaOS/user/novaauth/service/membership_exec_profile.py"))["install"](root)

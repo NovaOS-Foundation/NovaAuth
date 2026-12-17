@@ -421,6 +421,30 @@ impl crate::recuperation_view::View {
 }
 
 #[cfg(feature="administration-lab")]
+impl Release {
+    pub(super) fn attests_object_image(&self,object:u64,image:crate::policy::Image)->bool {
+        self.active && self.object==object && self.entries.iter().any(|e|
+            e.principal==Some(image.installation) && e.digest==image.digest)
+    }
+}
+
+#[cfg(feature="administration-lab")]
+impl crate::recuperation_view::View {
+    /// Revalidation sur une tete deja authentifiee par le registre. L'identite,
+    /// la session et l'epoque viennent des metadonnees noyau du ticket existant.
+    /// Aucun nouveau droit, aucune nouvelle image et aucun renouvellement.
+    pub fn revalidate_execution(&self,subject:Id,epoch:u64,image:crate::policy::Image,key:&VerifyingKey,machine:Machine)->super::Result<()> {
+        let grant=Grant{head:self.head,owner:subject};
+        if self.authentication_epoch(grant)?!=epoch{return Err(Fault::Denied);}
+        self.state.authorize_installed_image(subject,image.installation,image.digest)?;
+        let signer:Hash=Sha256::digest(key.as_bytes()).into();
+        if !self.state.user(subject)?.packages.iter().any(|p|p.active && p.signer==signer && p.machine==machine as u16
+            && p.entries.iter().any(|e|e.principal==Some(image.installation)&&e.digest==image.digest)) {return Err(Fault::Denied);}
+        Ok(())
+    }
+}
+
+#[cfg(feature="administration-lab")]
 #[path="execution_identity.rs"]
 mod execution_identity;
 #[cfg(feature="administration-lab")]

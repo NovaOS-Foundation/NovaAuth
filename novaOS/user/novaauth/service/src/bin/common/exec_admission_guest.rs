@@ -5,12 +5,15 @@ use novaos_recovery::{exec_admission::RECEIPT,framing::{MAX,HEADER}};
 use novaos_recovery::exec_admission::{Request,SIZE};
 #[cfg(feature="administration-r2-guest")]
 use novaos_recovery::subject_admission::{Request,SIZE};
-const WORDS:usize=if cfg!(feature="administration-r2-guest"){32}else{29};
+const WORDS:usize=if cfg!(feature="membership-r2-guest"){35}else if cfg!(feature="administration-r2-guest"){32}else{29};
+#[cfg(feature="membership-r2-guest")]
+#[path="membership_exec_gate.rs"]
+mod membership_exec_gate;
 use ed25519_dalek::{VerifyingKey,Signature};
 const LIST:u64=0x4e58474154454c53;
 const READ:u64=0x4e58474154450000;
 const UNCERTAIN:u64=22;
-struct Pending {leaf:u64,request:Request,sent:bool,finish_sent:bool}
+struct Pending {leaf:u64,request:Request,sent:u8,finish_sent:u8}
 pub struct Pump {pending:Option<Pending>}
 fn notify(port:u64,operation:u64)->rt::Result<u64> {
     let r=rt::call(rt::IPC_NOTIFY,port,operation,0);
@@ -79,7 +82,7 @@ impl Pump {
             q[144..176].copy_from_slice(&bytes::<32>(&m[8..12]));q[176..192].copy_from_slice(&bytes::<16>(&m[12..14]));
             q[192..224].copy_from_slice(&bytes::<32>(&m[14..18]));q[224..232].copy_from_slice(&m[1].to_le_bytes());
             q[232..240].copy_from_slice(b"NATICK01");q[240..256].copy_from_slice(&op);
-            self.pending=Some(Pending {leaf,request:Request::parse(&q).map_err(|_|rt::REFUSED)?,sent:false,finish_sent:false});
+            self.pending=Some(Pending {leaf,request:Request::parse(&q).map_err(|_|rt::REFUSED)?,sent:0,finish_sent:0});
         }
         let p=match self.pending.as_mut() {
             Some(p)=>p,
@@ -89,8 +92,10 @@ impl Pump {
         if op!=p.request.bytes()[240..256] {return Err(rt::DENIED);}
         let mut answer=[0;MAX];
         if m[0]==1 {
-            if !p.sent {
-                p.sent=true;
+            #[cfg(feature="membership-r2-guest")]
+            if !p.group_admit(&m)? {command(leaf,2,op,0,[0;32])?;return Ok(());}
+            if p.sent&1==0 {
+                p.sent|=1;
                 match exchange(40,p.request.bytes(),&mut answer) {
                     Ok(n)=>{
                         let position=p.request.admission(&key()?,&answer[HEADER+8..HEADER+8+n]).map_err(|_|rt::REFUSED)?;
@@ -109,8 +114,8 @@ impl Pump {
         if matches!(m[0],2|3) {return Ok(());}
         if !matches!(m[0],4|5) {return Err(rt::DENIED);}
         let state=if m[0]==4 {1}else{2};let child=bytes::<32>(&m[22..26]);
-        if !p.finish_sent {
-            p.finish_sent=true;
+        if p.finish_sent&1==0 {
+            p.finish_sent|=1;
             let mut q=[0;SIZE+33];q[..SIZE].copy_from_slice(p.request.bytes());q[SIZE]=state;q[SIZE+1..].copy_from_slice(&child);
             let n=exchange(41,&q,&mut answer)?;let b=&answer[HEADER+8..HEADER+8+n];
             let expected=p.request.finish(state,&child).map_err(|_|rt::REFUSED)?;
@@ -120,6 +125,8 @@ impl Pump {
             let out=p.query(&mut answer)?;
             if out.state!=state || out.child!=child {return Err(UNCERTAIN);}
         }
+        #[cfg(feature="membership-r2-guest")]
+        p.group_finish(&m,state,child)?;
         command(leaf,3,op,state as u64,child)?;
         self.pending=None;Ok(())
     }
