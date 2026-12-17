@@ -1,8 +1,10 @@
 //! Port de données existant de nsh ; décision séparée sur R -> NovaFS.
 use super::*;
+#[path="selective_exec_child_vfs.rs"]
+pub(super) mod child;
 use novaos_identity::policy::{Origin,Permission};
 #[derive(Default)]
-pub(super) struct Exchange {pub pending:Option<(u64,[u8;80])>,context:Option<[u8;120]>}
+pub(super) struct Exchange {pub pending:Option<(u64,[u8;128])>,context:Option<[u8;120]>}
 fn compact<const N:usize>(frame:&Frame)->rt::Result<[u8;N]> {
     if N>128 || frame[N..].iter().any(|b|*b!=0){return Err(rt::BAD_ARGUMENT);}
     frame[..N].try_into().map_err(|_|rt::BAD_ARGUMENT)
@@ -29,7 +31,7 @@ impl Exchange {
             || q[48..80]==[0;32] || instance==[0;32] {return Err(rt::BAD_ARGUMENT);}
         if self.context.is_some(){return Err(rt::WOULD_BLOCK);}
         let (tag,stored)=self.pending.ok_or(rt::WOULD_BLOCK)?;
-        let mut data=[0;128];data[..80].copy_from_slice(&stored);
+        let mut data=[0;128];data[..80].copy_from_slice(&stored[..80]);
         if &data[..8]!=b"NXMGDAT1" || u64::from_le_bytes(q[8..16].try_into().unwrap())!=tag || data[8..40]!=q[16..48]
             || novaos_identity::recuperation_view::seal_digest(&data)!=q[48..80] {return Err(rt::DENIED);}
         let mut output=[0;128];output[..8].copy_from_slice(b"NXMGOUT1");
@@ -49,7 +51,7 @@ impl Exchange {
     }
     fn deliver(&mut self)->rt::Result<()> {
         if let Some((tag,stored))=self.pending {
-            let mut output=[0;128];output[..80].copy_from_slice(&stored);
+            let mut output=[0;128];output[..80].copy_from_slice(&stored[..80]);
             match rt::send_frame(rt::config(5),tag,&output,0,false) {
                 Ok(_) | Err(rt::CLOSED|rt::REVOKED)=>self.pending=None,
                 Err(_)=>return Err(w::UNCERTAIN),
@@ -82,7 +84,7 @@ pub(super) fn control(s:&mut Session<'_,'_>,q:&Frame)->rt::Result<Frame>{
     }
     let mut c=[0;128];c[..120].copy_from_slice(&s.membership_io.context.take().ok_or(rt::DENIED)?);
     let (tag,stored)=s.membership_io.pending.take().ok_or(rt::WOULD_BLOCK)?;
-    let mut data=[0;128];data[..80].copy_from_slice(&stored);
+    let mut data=[0;128];data[..80].copy_from_slice(&stored[..80]);
     let mut output=[0;128];output[..8].copy_from_slice(b"NXMGOUT1");
     let r=(||{
         if !matches!(&q[..8],b"NXMGGO01"|b"NXMGDEN1") || n(q,8)!=tag
@@ -151,4 +153,10 @@ pub(super) fn control(s:&mut Session<'_,'_>,q:&Frame)->rt::Result<Frame>{
 }
 
 // Vérifié aussi par les compilations invitées des deux architectures.
-const _:()=assert!(core::mem::size_of::<Exchange>()==224);
+const _:()=assert!(core::mem::size_of::<Exchange>()==272);
+
+impl Exchange {
+    pub(in crate::files) fn idle_for_release(&self) -> bool {
+        self.pending.is_none() && self.context.is_none()
+    }
+}

@@ -112,6 +112,17 @@ impl Storage {
         Ok((request, reply))
     }
 
+    pub fn exec_file_control(&mut self, q: &[u8;128]) -> rt::Result<[u8;128]> {
+        if !matches!(&q[..8],b"NXEXFN01"|b"NXEXFG01"|b"NXEXFD01"|b"NXEXFRS1"|b"NXEXFREL") {
+            return Err(rt::DENIED);
+        }
+        self.sequence=self.sequence.checked_add(1).ok_or(rt::LIMIT)?;
+        let answer=common::rpc(self.port,self.port,self.sequence,q)?;
+        let code=common::number(&answer);
+        if code!=0{return Err(code);}
+        Ok(answer)
+    }
+
     pub fn membership_io(&mut self,q:&[u8;128])->rt::Result<[u8;128]> {
         if !matches!(&q[..8],b"NXMGCTX2"|b"NXMGGO01"|b"NXMGDEN1"|b"NXMGCAN1"|b"NXMGRES1"|b"NXMGREL1"){return Err(rt::DENIED);}
         self.sequence=self.sequence.checked_add(1).ok_or(rt::LIMIT)?;

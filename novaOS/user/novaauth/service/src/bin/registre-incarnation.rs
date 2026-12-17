@@ -1,6 +1,8 @@
 #![no_std]
 #![no_main]
 mod common;
+#[path="common/administration_registry.rs"]
+mod administration_registry;
 #[cfg(feature="exec-admission-guest")]
 #[path="common/exec_admission_guest.rs"]
 mod exec_admission_guest;

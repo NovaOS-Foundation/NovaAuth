@@ -1,4 +1,6 @@
 //! Permission fraîche, admission de groupe et faits VFS sur le port privé existant.
+#[path="selective_exec_child_io.rs"]
+mod child;
 use crate::{common,incarnation,membership_transaction as tx,recovery_store::Storage,runtime as rt,tete};
 use novaos_identity::{recuperation_view::View,policy::Origin};
 use novaos_recovery::{membership as m,framing::{MAX,HEADER}};
@@ -85,6 +87,7 @@ impl Io {
  /// Reconciliation explicite : ne reemet ni ADMIT, ni l'ecriture VFS, ni FINISH.
  /// Les phases 2/3 autorisent le PREMIER FINISH seulement, sur un fait etabli.
  pub fn reconcile(&mut self,storage:&mut Storage)->rt::Result<u64> {
+  if self.exec_file_pending(){return self.exec_file_reconcile(storage);}
   if self.phase<2{return Err(rt::DENIED);}
   let mut saved=self.context.ok_or(rt::REFUSED)?;
   let mut original=[0;241];let mut state=m::OperationOutcome::Pending;

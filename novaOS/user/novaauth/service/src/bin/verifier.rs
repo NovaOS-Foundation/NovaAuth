@@ -1,6 +1,8 @@
 #![no_std]
 #![no_main]
 mod common;
+#[path="common/recovery_folder.rs"]
+mod recovery_folder;
 #[cfg(feature="vue-guest")]
 #[path="common/no_heap.rs"]
 mod no_heap;
@@ -37,6 +39,13 @@ fn binding(tag: u64, reference: [u8; 16]) -> rt::Result<Binding> {
     let mut q = [0; 128];
     q[..8].copy_from_slice(b"NA3CHECK");
     q[8..24].copy_from_slice(&reference);
+    #[cfg(feature="vue-guest")]
+    let a = {
+        let port=unsafe {(&*(0x401000 as *const core::sync::atomic::AtomicU64).add(21)).load(core::sync::atomic::Ordering::Acquire)};
+        if port==0 {return Err(rt::DENIED);}
+        rpc(port,port,tag,&q)?
+    };
+    #[cfg(not(feature="vue-guest"))]
     let a = rpc(rt::config(5), rt::config(6), tag, &q)?;
     if number(&a) != rt::OK {
         return Err(rt::DENIED);
@@ -61,6 +70,7 @@ fn serve() -> rt::Result<()> {
     let mut next = 0usize;
     let mut dead = [0u64; 2];
     let mut rpc_seq = 0u64;
+    let mut mutation_pending: [Option<([u8;16],[u8;32],[u8;16])>;2]=[None;2];
     marker(b"NA3 verifier pret");
     loop {
         let lane = next;
@@ -88,6 +98,7 @@ fn serve() -> rt::Result<()> {
                 verifier.disconnect(route);
                 dead[lane] = rx;
                 last[lane] = 0;
+                mutation_pending[lane]=None;
                 continue;
             }
             Err(rt::TIMED_OUT | rt::WOULD_BLOCK) => continue,
@@ -122,7 +133,7 @@ fn serve() -> rt::Result<()> {
             }
             let op = m.payload[0];
             rpc_seq = rpc_seq.checked_add(1).ok_or(rt::LIMIT)?;
-            let current = if op == 4 {
+            let current = if op == 4 || op == 13 {
                 None
             } else {
                 binding(rpc_seq, reference).ok()
@@ -190,18 +201,24 @@ fn serve() -> rt::Result<()> {
                     }
                 }
                 11 => {
-                    let current = current.ok_or(rt::DENIED)?;
                     let sid = m.payload[40..72].try_into().unwrap();
                     let subject = sessions
-                        .inspect(sid, route, Some(current), now()?)
-                        .map_err(|_| rt::DENIED)?;
+                        .inspect(sid, route, current, now()?).ok();
                     let mut q = [0; 128];
-                    q[..8].copy_from_slice(b"NA3DATT1");
+                    q[..8].copy_from_slice(b"NA5READ1");
                     q[8] = lane as u8;
                     q[16..24].copy_from_slice(&m.tag.to_le_bytes());
-                    q[24..40].copy_from_slice(&subject);
+                    q[24..40].copy_from_slice(&subject.unwrap_or([0;16]));
                     q[40..72].copy_from_slice(&sid);
-                    q[72..104].copy_from_slice(&current.head);
+                    let object=number(&m.payload[72..80]);
+                    if m.payload[80..]!=[0;48] {return Err(rt::BAD_ARGUMENT);}
+                    rpc_seq = rpc_seq.checked_add(1).ok_or(rt::LIMIT)?;
+                    let seal=match (subject,current) {
+                        (Some(_),Some(live))=>recovery_folder::attest(rpc_seq,reference,live.head,object).unwrap_or([0;32]),
+                        _=>[0;32],
+                    };
+                    q[72..104].copy_from_slice(&seal);
+                    q[104..112].copy_from_slice(&object.to_le_bytes());
                     rpc_seq = rpc_seq.checked_add(1).ok_or(rt::LIMIT)?;
                     rt::send_for(rt::config(5), rpc_seq, &q, 5000)?;
                     let reply = remote(rt::config(6), rpc_seq).map_err(|_| files::UNCERTAIN)?;
@@ -209,8 +226,25 @@ fn serve() -> rt::Result<()> {
                         return Err(number(&reply.payload));
                     }
                 }
+                12|13 => {
+                    let session=m.payload[40..72].try_into().unwrap();
+                    let operation=m.payload[88..104].try_into().unwrap();
+                    if m.payload[80..88]!=[0;8] || m.payload[104..]!=[0;24] || operation==[0;16] {
+                        return Err(rt::BAD_ARGUMENT);
+                    }
+                    let object=number(&m.payload[72..80]);
+                    if op==12 {
+                        sessions.inspect(session,route,current,now()?).map_err(|_|rt::DENIED)?;
+                        if mutation_pending[lane].is_some() {return Err(rt::DENIED);}
+                        mutation_pending[lane]=Some((reference,session,operation));
+                    } else if object!=0 || mutation_pending[lane]!=Some((reference,session,operation)) {
+                        return Err(rt::DENIED);
+                    }
+                    rpc_seq=rpc_seq.checked_add(1).ok_or(rt::LIMIT)?;
+                    recovery_folder::mutate(rpc_seq,reference,object,operation,op==13)?;
+                }
                 #[cfg(feature = "policy-guest")]
-                12..=17 => {
+                14..=17 => {
                     let current = current.ok_or(rt::DENIED)?;
                     sessions
                         .inspect(
@@ -309,9 +343,9 @@ fn serve() -> rt::Result<()> {
 }
 #[unsafe(no_mangle)]
 extern "C" fn run() -> ! {
-    #[cfg(feature = "shell-guest")]
+    #[cfg(all(feature = "shell-guest",any(not(feature="vfs-guest"),feature="exec-admission-guest")))]
     let result = shell_verifier::serve();
-    #[cfg(not(feature = "shell-guest"))]
+    #[cfg(any(not(feature = "shell-guest"),all(feature="vfs-guest",not(feature="exec-admission-guest"))))]
     let result = serve();
     rt::exit(result.err().unwrap_or(0))
 }

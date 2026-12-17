@@ -117,6 +117,8 @@ impl Transactions {
             pending.reserve_membership()?;
             let selective=pending.selective.as_mut().ok_or(rt::DENIED)?;
             selective.selection(a)?;
+            crate::exec_admission_guest::inspect_retirement(a)?;
+            a[48..56].copy_from_slice(b"NXMGSEL2");
             if &q[..8]==b"NXRTACK2" {
                 if !p.requested{return Err(rt::DENIED);}
                 selective.exec_verified();

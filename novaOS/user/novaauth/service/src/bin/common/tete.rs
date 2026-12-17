@@ -34,7 +34,7 @@ pub fn query(port: u64, local: &[u8; 32]) -> rt::Result<[u8;112]> {
         || record[80..112] == [0;32] || record[32..64] == [0;32] {
         return Err(rt::REFUSED);
     }
-    common::marker(b"NAUTH tete signature et portee verifiees");
+
     if record[32..64] != local[..] {
         common::marker(b"NAUTH incarnation locale retiree");
         return Err(rt::DENIED);

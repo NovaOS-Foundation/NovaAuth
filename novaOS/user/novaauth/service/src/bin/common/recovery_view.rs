@@ -20,6 +20,8 @@ pub fn serve(mut recovered:Activated)->rt::Result<()> {
     rt::send_for(rt::config(0),20,&[0],5000)?;
     let port=rt::config(14);if port==0 {return Err(rt::DENIED);}
     let mut sequence=0;
+    let mut membership_io=crate::membership_io::Io::default();
+    let mut administration=crate::administration_registry::Port::new();
     #[cfg(feature="exec-admission-guest")]
     let mut admissions=crate::exec_admission_guest::Pump::new();
     #[cfg(feature="exec-admission-guest")]
@@ -29,7 +31,16 @@ pub fn serve(mut recovered:Activated)->rt::Result<()> {
     loop {
         #[cfg(feature="exec-admission-guest")]
         {
-            let error=admissions.poll().err();
+            let error=admissions.poll(&state,&mut recovered.storage).err();
+            if membership_io.exec_file_pending() || crate::exec_admission_guest::has_file_child().unwrap_or(false) {
+                if let Err(code)=membership_io.exec_file_poll(&state,&mut recovered.storage) {
+                    let mut marker=*b"NXEXFS traitement statut=00";
+                    let last=marker.len()-2;
+                    marker[last]=b'0'+((code/10)%10) as u8;
+                    marker[last+1]=b'0'+(code%10) as u8;
+                    common::marker(&marker);
+                }
+            }
             if error!=admission_error {
                 let code=error.unwrap_or(0);let mut message=*b"NAEXEC registre statut=0000000000000000";
                 let start=message.len()-16;
@@ -58,6 +69,43 @@ pub fn serve(mut recovered:Activated)->rt::Result<()> {
         let result=(|| {
             if m.kind!=1 || m.len!=128 || m.tag<=sequence {return Err(rt::BAD_ARGUMENT);}
             sequence=m.tag;
+            if &m.payload[..8]==b"NXRTACK2" && administration.selective_in_progress() && membership_io.pending() {
+                // RESERVE est déjà durable ; aucune publication/ACK de retrait
+                // ne précède la consultation et l'issue individuelle du VFS.
+                membership_io.reconcile(&mut recovered.storage)?;
+                common::marker(b"NARM Q2 drainage VFS apres reservation avant fermeture");
+            }
+            if crate::membership_io::Io::accepts(&m.payload) {
+                return membership_io.request(&state,&mut recovered.storage,&m.payload,&mut answer);
+            }
+            if let Err(code)=administration.reconcile_request(&mut state,&mut recovered.storage,&m.payload) {
+                // Le retrait G ne ferme pas les consultations Direct/H.
+                // Chaque demande recontrôle ensuite la tête et ses propres droits.
+                // CONFIRM/OUTCOME conservent UNCERTAIN tant que les faits manquent.
+                if !administration.selective_in_progress(){return Err(code);}
+            }
+            if crate::administration_registry::Port::accepts(&m.payload) {
+                let result=administration.request_r2(&mut state,&mut recovered.storage,&m.payload,&mut answer);
+                if result.is_err(){administration.clear();}
+                return result;
+            }
+            administration.clear();
+            #[cfg(feature="exec-admission-guest")]
+            if &m.payload[..8]==b"NXRESOL1" {
+                let n=m.payload[56] as usize;let part=m.payload[120] as usize;
+                if n==0 || n>63 || part>1 || m.payload[57+n..120].iter().any(|b|*b!=0) || m.payload[121..]!=[0;7] {return Err(rt::BAD_ARGUMENT);}
+                let fresh=crate::tete::query(rt::config(8),&crate::incarnation::identity())?;
+                if fresh[72..80]!=state.head().generation.to_be_bytes() || fresh[80..112]!=state.head().digest || m.payload[24..56]!=state.head().digest {return Err(rt::REVOKED);}
+                let grant=state.resolve_verified_factor(m.payload[8..24].try_into().unwrap()).map_err(|_|rt::DENIED)?;
+                let key=novaos_identity::distribution::public_key(include_bytes!(env!("NOVA_PACKAGE_PUBLIC"))).map_err(|_|rt::DENIED)?;
+                #[cfg(target_arch="aarch64")] let machine=novaos_identity::distribution::Machine::Aarch64;
+                #[cfg(target_arch="x86_64")] let machine=novaos_identity::distribution::Machine::X86_64;
+                let leaf=core::str::from_utf8(&m.payload[57..57+n]).map_err(|_|rt::BAD_ARGUMENT)?;
+                let mut descriptor=state.executable(grant,&key,machine,leaf).map_err(|_|rt::DENIED)?;
+                crate::exec_admission_guest::resolve_file(&state,&mut recovered.storage,grant,&mut descriptor,part==1)?;
+                answer[8..].copy_from_slice(&descriptor[part*120..(part+1)*120]);return Ok(());
+            }
+            if &m.payload[..8]==b"NXEXBND1" {return crate::exec_admission_guest::register(&state,&mut recovered.storage,&m.payload);}
             let folder=&m.payload[..8]==b"NA5FOLD1";
             #[cfg(feature="vfs-guest")]
             let mutation=matches!(&m.payload[..8],b"NA5DROP1"|b"NA5ISSU1");
@@ -107,6 +155,7 @@ pub fn serve(mut recovered:Activated)->rt::Result<()> {
                 answer[40..72].copy_from_slice(&state.head().digest);
                 return Ok(());
             }
+            answer[64..72].copy_from_slice(&state.authentication_epoch(grant).map_err(|_|rt::DENIED)?.to_le_bytes());
             answer[8..24].copy_from_slice(&grant.subject());
             answer[24..56].copy_from_slice(&state.head().digest);
             answer[56]=state.groups(grant).map_err(|_|rt::DENIED)?.try_into().map_err(|_|rt::LIMIT)?;

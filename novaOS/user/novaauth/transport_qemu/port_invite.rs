@@ -130,21 +130,21 @@ impl Port {
         }
     }
     pub(crate) fn poll(&mut self, dev: &IpcDevice<'_>, sector: usize, port: u64) -> rt::Result<()> {
-        self.poll_mode(dev,sector,port,false)
+        self.poll_mode(dev,sector,port,false).map(|_| ())
     }
-    pub(crate) fn poll_reusable(&mut self, dev: &IpcDevice<'_>, sector: usize, port: u64) -> rt::Result<()> {
+    pub(crate) fn poll_reusable(&mut self, dev: &IpcDevice<'_>, sector: usize, port: u64) -> rt::Result<bool> {
         self.poll_mode(dev,sector,port,true)
     }
-    fn poll_mode(&mut self, dev: &IpcDevice<'_>, sector: usize, port:u64,reusable:bool)->rt::Result<()> {
+    fn poll_mode(&mut self, dev: &IpcDevice<'_>, sector: usize, port:u64,reusable:bool)->rt::Result<bool> {
         if port == 0 {
-            return Ok(());
+            return Ok(false);
         }
         let msg = match rt::receive_for(port, 0) {
             Ok(m) => m,
-            Err(rt::WOULD_BLOCK) => return Ok(()),
+            Err(rt::WOULD_BLOCK) => return Ok(false),
             Err(rt::REVOKED | rt::CLOSED | rt::DENIED) => {
                 let _ = self.close(dev, sector);
-                return Ok(());
+                return Ok(false);
             }
             Err(e) => return Err(e),
         };
@@ -175,7 +175,7 @@ impl Port {
         if rt::send_for(port, msg.tag, &a, 25).is_err() {
             let _ = self.close(dev, sector);
         }
-        Ok(())
+        Ok(true)
     }
 }
 const _: () = assert!(size_of::<Port>() <= 256);

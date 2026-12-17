@@ -114,3 +114,9 @@ name = "recovery-bob"
 path = "src/bin/recovery-bob.rs"
 required-features = ["vfs-guest"]
 test = false
+
+[[bin]]
+name = "shell-signer-bob"
+path = "src/bin/shell-signer-bob.rs"
+required-features = ["administration-r2-guest"]
+test = false

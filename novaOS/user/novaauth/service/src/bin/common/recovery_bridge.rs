@@ -5,21 +5,30 @@ use embedded_tls::TlsError;
 use novaos_recovery::{RecoveryContextV2,framing::{Header,MAX,HEADER,TAG}};
 
 fn bound(until:u64)->rt::Result<u64> {canal::wait_ticks(until).map_err(|_|rt::TIMED_OUT)}
-fn io(_:u64)->TlsError {TlsError::IoError}
+fn io(code:u64)->TlsError {NATIVE.store(code,core::sync::atomic::Ordering::Relaxed);TlsError::IoError}
 pub fn serve(key:&SigningKey,port:u64,id:&[u8;32],first:rt::ReceiveV1)->rt::Result<()> {
     let mut initial=Some(first);
     let mut last=0u32;
     let mut bound_context=None;
-    canal::dialogue(key,|tls,until| {
+    NATIVE.store(0,core::sync::atomic::Ordering::Relaxed);
+    let mut op=0u16;let mut sequence=0u32;let mut stage=0u64;
+    let mut marks=[(0u16,0u32,0u64,0u64);3];let mut count=0usize;
+    let result=canal::dialogue(key,|tls,until| {
         // Deux passes sur trois objets de 16 Kio, plus 32 échanges de contrôle.
         // Borne de messages uniquement : l’échéance TLS de 10 s reste absolue.
         for _ in 0..(2*3*16+32) {
+            stage=1;
             let first=match initial.take() {
                 Some(m)=>m,
                 None=>rt::receive_for(port,bound(until).map_err(io)?).map_err(io)?
             };
             let mut request=zeroize::Zeroizing::new([0;MAX]);
+            stage=2;
             let h=rpc::receive(port,first,&mut request,||bound(until)).map_err(io)?;
+            op=h.operation;sequence=h.sequence;
+            let began=canal::diagnostic_clock();
+            marks[count%3]=(op,sequence,began,0);
+            count+=1;stage=3;
             let n=usize::from(h.size);
             if h.sequence!=last+1 || n<64 || request[HEADER..HEADER+16]!=incarnation::SERVER
                 || request[HEADER+16..HEADER+32]!=incarnation::DOMAIN || request[HEADER+32..HEADER+64]!=*id
@@ -69,13 +78,39 @@ pub fn serve(key:&SigningKey,port:u64,id:&[u8;32],first:rt::ReceiveV1)->rt::Resu
                 }
                 _=>return Err(TlsError::InvalidApplicationData)
             };
+            stage=4;
             bound(until).map_err(io)?;
+            stage=5;
             rpc::send(port,Header {sequence:h.sequence,operation:h.operation|0x8000,size:size as u16},
                 &answer[HEADER..HEADER+size],||bound(until)).map_err(io)?;
+            marks[(count-1)%3].3=canal::diagnostic_clock();
         }
         Err(TlsError::InvalidApplicationData)
-    }).map_err(|_|rt::REFUSED)?;
+    });
+    // Trois derniers échanges, sans charge utile ni identifiant de récupération.
+    for i in count.saturating_sub(3)..count {
+        let (o,q,b,e)=marks[i%3];trace(format_args!("R2TLS op={} seq={} debut={} fin={}",o,q,b,e));
+    }
+    if let Err(error)=result {
+        trace(format_args!("R2TLS echec stage={} op={} seq={} native={}",stage,op,sequence,NATIVE.load(core::sync::atomic::Ordering::Relaxed)));
+        trace(format_args!("R2TLS erreur={:?}",error));
+        return Err(rt::REFUSED);
+    }
     common::marker(b"NAR2 dialogue ferme delai global inchange");
     Ok(())
 }
 pub fn is_request(m:&rt::ReceiveV1)->bool {m.kind==1 && m.tag==TAG && m.len==128}
+
+static NATIVE:core::sync::atomic::AtomicU64=core::sync::atomic::AtomicU64::new(0);
+pub(crate) fn trace(args:core::fmt::Arguments) {
+    use core::fmt::Write;
+    struct Buffer {data:[u8;128],n:usize}
+    impl core::fmt::Write for Buffer {
+        fn write_str(&mut self,s:&str)->core::fmt::Result {
+            let out=self.data.get_mut(self.n..self.n+s.len()).ok_or(core::fmt::Error)?;
+            out.copy_from_slice(s.as_bytes());self.n+=s.len();Ok(())
+        }
+    }
+    let mut b=Buffer{data:[0;128],n:0};
+    if b.write_fmt(args).is_ok() {common::marker(&b.data[..b.n]);}
+}

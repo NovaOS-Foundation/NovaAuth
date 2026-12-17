@@ -12,11 +12,17 @@ const META: u64 = 0x4e5841444d455441;
 struct Lane {
     key: u64,
     inbox: Inbox,
+    pending: Option<(u64, [u8;128], [u8;32], u64)>,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(u8)]
+enum WitnessStage { Idle, Ticket, Durable, Notified }
 pub(super) struct Channels {
     lanes: [Lane; 2],
+    stage: WitnessStage,
+    prepared: Option<([u8;16],[u8;32],[u8;32])>,
 }
-fn port() -> rt::Result<u64> {
+pub(super) fn port() -> rt::Result<u64> {
     let p = unsafe {
         (&*(0x401000 as *const core::sync::atomic::AtomicU64).add(21))
             .load(core::sync::atomic::Ordering::Acquire)
@@ -70,6 +76,12 @@ pub(super) fn authorize_installation(
     q[72..104].copy_from_slice(&d[152..184]);
     let a = exchange(login, &q)?;
     let scope = number(&a[8..]);
+    if number(&a[16..])!=current.epoch || current.epoch==0 {return Err(rt::REVOKED);}
+    let mut user=[0;128];user[..8].copy_from_slice(b"NXLDUSR1");
+    user[8..24].copy_from_slice(&nonce);user[24..56].copy_from_slice(&current.head);
+    user[56..88].copy_from_slice(&sid);user[88..104].copy_from_slice(&current.subject);
+    user[104..112].copy_from_slice(&current.epoch.to_le_bytes());
+    rt::send_for(rt::config(5),1,&user,250)?;
     if scope == 0 {
         return Ok(());
     }
@@ -94,28 +106,103 @@ fn bytes<const N: usize>(words: &[u64]) -> [u8; N] {
     bytes
 }
 impl Channels {
+    // Rendez-vous de banc. Aucun droit ni reçu d’autorité n’en dérive.
+    pub(super) fn collected(&mut self,login:&Login,peer:&Login,q:&[u8;128])->rt::Result<()> {
+        let (operation,digest,sid)=self.prepared.ok_or(rt::DENIED)?;
+        if self.stage!=WitnessStage::Durable || login.slot!=0 || peer.slot!=1
+            || login.live.is_none_or(|(active,_)|active!=sid) || peer.live.is_none()
+            || q[8..40]!=sid || q[40..56]!=operation || q[56..88]!=digest || q[88..]!=[0;40] {
+            return Err(rt::DENIED);
+        }
+        self.stage=WitnessStage::Notified;
+        let mut event=[0;128];event[..8].copy_from_slice(b"NXR2DN01");
+        event[8..40].copy_from_slice(&peer.route.client);
+        event[40..72].copy_from_slice(&login.route.client);
+        event[72..88].copy_from_slice(&operation);
+        event[88..120].copy_from_slice(&digest);
+        rt::send_for(peer.port(16),0x4e58523253544152,&event,25)?;
+        Ok(())
+    }
     pub(super) fn new() -> Self {
         Self {
+            stage: WitnessStage::Idle,
+            prepared: None,
             lanes: core::array::from_fn(|_| Lane {
                 key: 0,
-                inbox: Inbox::new(),
+                inbox: Inbox::new(), pending: None,
             }),
         }
     }
     pub(super) fn poll(&mut self, login: &mut Login,
                      #[cfg(feature="administration-r2-guest")] peer:&mut Login) {
         for i in 0..2 {
-            let r = rt::call(rt::IPC_NOTIFY, rt::config(5), i as u64, LIST);
+            let r = rt::call(rt::IPC_NOTIFY, rt::config(5), (login.slot * 2 + i) as u64, LIST);
             let key = if r.status == 0 { r.value } else { 0 };
             let lane = &mut self.lanes[i];
             if key != lane.key {
                 lane.inbox.close();
                 *lane = Lane {
                     key,
-                    inbox: Inbox::new(),
+                    inbox: Inbox::new(), pending: None,
                 };
             }
             if key == 0 {
+                continue;
+            }
+            if let Some((tag, request, sid, until))=lane.pending {
+                let tick=now().unwrap_or(u64::MAX);
+                let ready=peer.r2_ready.is_some_and(|id|peer.live.is_some_and(|(active,_)|active==id));
+                if !ready && tick<until {continue;}
+                lane.pending=None;
+                let mut answer=[0;128];
+                let result=(||{
+                    if tick>=until {return Err(rt::TIMED_OUT);}
+                    confirm_context(login,key,&request,Some(sid))?;
+                    r2_probe(21);
+                    let mut pre:[u8;128]=request;
+                    pre[..8].copy_from_slice(b"NXRTPRE2");
+                    let selected=exchange(login,&pre)?;
+                    if selected[8..24]!=[0;16] {
+                        #[cfg(feature="membership-r2-guest")]
+                        let selective=matches!(&selected[48..56],b"NXMGSEL1"|b"NXMGSEL2");
+                        #[cfg(not(feature="membership-r2-guest"))]
+                        let selective=false;
+                        if selective {
+                            #[cfg(feature="membership-r2-guest")]
+                            inspect_membership(login,peer,&selected,&request)?;
+                        }else{
+                        if selected[48..]!=[0;80] || selected[32..48]!=request[16..32] {
+                            return Err(rt::DENIED);
+                        }
+                        let subject=selected[8..24].try_into().unwrap();
+                        let epoch=number(&selected[24..]);
+                        retire_subject(login,peer,subject,epoch)?;
+                        }
+                        pre[..8].copy_from_slice(b"NXRTACK2");
+                        if exchange(login,&pre)?!=selected {return Err(rt::DENIED);}
+                    }
+                    answer=exchange(login,&request)?;
+                    let request=&request;
+
+                if login.slot==0 && peer.slot==1 {
+                    if let Ok(admin_command::Command::Confirm{operation,digest})=admin_command::decode(request) {
+                        if self.prepared!=Some((operation,digest,sid)) || self.stage != WitnessStage::Ticket
+                            || answer[8..24]!=operation || answer[32]!=1 || answer[33..]!=[0;95] {
+                            return Err(rt::DENIED);
+                        }
+                        // exchange n'a répondu COMPLETE qu'après le terminal durable.
+                        self.stage = WitnessStage::Durable;
+                    }
+                }
+
+                    r2_probe(22);
+                    Ok(())
+                })();
+                if let Err(code)=result{
+                    answer.fill(0);
+                    answer[..8].copy_from_slice(&code.to_le_bytes());
+                }
+                send_answer(key,tag,&answer);
                 continue;
             }
             let m = match rt::receive_for(key, 0) {
@@ -128,6 +215,7 @@ impl Channels {
                 }
             };
             let mut answer = [0; 128];
+            let mut defer=None;
             let ready = if m.kind == 1 && m.len == 128 && number(&m.payload[8..]) == m.tag {
                 lane.inbox.accept(&m.payload, Direction::Request)
             } else {
@@ -147,48 +235,39 @@ impl Channels {
                 // privée du registre. Le décodage côté client n'est pas fiable.
                 admin_command::decode(request.try_into().map_err(|_| rt::BAD_ARGUMENT)?)
                     .map_err(|_| rt::BAD_ARGUMENT)?;
-                let mut meta = [0; 31];
-                for (i, w) in meta.iter_mut().enumerate() {
-                    *w = rt::value(rt::call(rt::IPC_NOTIFY, key, i as u64, META))?;
-                }
-                let sid = bytes::<32>(&meta[5..9]);
-                let current = login.inspected_binding(sid)?;
-                if bytes::<32>(&meta[23..27]) != login.route.issuer
-                    || bytes::<16>(&meta[9..11]) != current.subject
-                    || bytes::<16>(&meta[13..15]) != current.domain
-                    || meta[28] != current.epoch
-                    || meta[27] == 0
-                    || meta[27] > 15
-                    || now()? >= meta[29]
-                {
-                    return Err(rt::REVOKED);
-                }
-                let mut context = [0; 128];
-                context[..8].copy_from_slice(b"NXACTX01");
-                context[8..24].copy_from_slice(&current.reference);
-                context[24..56].copy_from_slice(&current.head);
-                context[56..72].copy_from_slice(&bytes::<16>(&meta[11..13]));
-                context[72..104].copy_from_slice(&bytes::<32>(&meta[15..19]));
-                context[104..112].copy_from_slice(&meta[27].to_le_bytes());
-                context[112..120].copy_from_slice(&current.epoch.to_le_bytes());
-                exchange(login, &context)?;
-                #[cfg(feature="administration-r2-guest")]
-                if !matches!(admin_command::decode(request),Ok(admin_command::Command::Read(_))) {
-                    // Aucun de ces champs ne vient du paquet ELF : sid a été
-                    // inspecté et la route appartient à cette instance nsh.
-                    let mut binding=[0;128];binding[..8].copy_from_slice(b"NXABND02");
-                    binding[8..40].copy_from_slice(&sid);
-                    binding[40..72].copy_from_slice(&login.route.client);
-                    exchange(login,&binding)?;
-                }
+                let (sid, deadline) = confirm_context(login,key,request,None)?;
                 #[cfg(feature="administration-r2-guest")]
                 if matches!(admin_command::decode(request),Ok(admin_command::Command::Confirm{..})) {
+                    r2_probe(20);
+
+                        if login.slot==0 && peer.slot==1
+                            && let Ok(admin_command::Command::Confirm{operation,digest})=
+                                admin_command::decode(request.try_into().unwrap())
+                            && self.prepared==Some((operation,digest,sid)) {
+                            if self.stage != WitnessStage::Idle || peer.live.is_none() {return Err(rt::DENIED);}
+                            let until=now()?.saturating_add(20_000).min(deadline);
+                            let mut event=[0;128];
+                            event[..8].copy_from_slice(b"NXR2GO01");
+                            event[8..40].copy_from_slice(&peer.route.client);
+                            event[40..72].copy_from_slice(&login.route.client);
+                            event[72..88].copy_from_slice(&operation);
+                            event[88..120].copy_from_slice(&digest);
+                            peer.r2_ready=None;
+                            peer.r2_offered=false;
+                            rt::send_for(peer.port(16),0x4e58523253544152,&event,25)?;
+                            self.stage=WitnessStage::Ticket;
+                            // Même emplacement borné que l'ancienne réponse
+                            // différée. La confirmation n'a pas encore été envoyée.
+                            answer.copy_from_slice(request);
+                            defer=Some((sid,until));
+                            return Ok(());
+                        }
                     let mut pre:[u8;128]=request.try_into().unwrap();
                     pre[..8].copy_from_slice(b"NXRTPRE2");
                     let selected=exchange(login,&pre)?;
                     if selected[8..24]!=[0;16] {
                         #[cfg(feature="membership-r2-guest")]
-                        let selective=&selected[48..56]==b"NXMGSEL1";
+                        let selective=matches!(&selected[48..56],b"NXMGSEL1"|b"NXMGSEL2");
                         #[cfg(not(feature="membership-r2-guest"))]
                         let selective=false;
                         if selective {
@@ -206,7 +285,30 @@ impl Channels {
                         if exchange(login,&pre)?!=selected {return Err(rt::DENIED);}
                     }
                 }
+                let trace_confirm=matches!(admin_command::decode(request),Ok(admin_command::Command::Confirm{..}));
+                if trace_confirm {r2_probe(21);}
                 answer = exchange(login, request.try_into().unwrap())?;
+                if self.stage == WitnessStage::Idle && login.slot==0 && peer.slot==1
+                    && matches!(admin_command::decode(request),
+                        Ok(admin_command::Command::Prepare(admin_command::Mutation::RemoveMember { user:admin_command::Selector::Name("bob"), group:admin_command::Selector::Name("base") }))) {
+                    if answer[8..24]==[0;16] || answer[24..56]==[0;32] {return Err(rt::DENIED);}
+                    let identity=(answer[8..24].try_into().unwrap(),answer[24..56].try_into().unwrap(),sid);
+                    if let Some(first)=self.prepared {
+                        if first!=identity {return Err(rt::DENIED);}
+                    } else {
+                        if peer.live.is_some() {return Err(rt::DENIED);}
+                        self.prepared=Some(identity);
+                        let mut event=[0;128];event[..8].copy_from_slice(b"NXR2AU01");
+                        event[8..40].copy_from_slice(&peer.route.client);
+                        event[40..72].copy_from_slice(&login.route.client);
+                        event[72..88].copy_from_slice(&answer[8..24]);
+                        event[88..120].copy_from_slice(&answer[24..56]);
+                        rt::send_for(peer.port(16),0x4e58523253544152,&event,25)?;
+                    }
+                }
+
+                if trace_confirm {r2_probe(22);}
+
                 Ok(())
             })();
             if let Err(code) = result {
@@ -214,6 +316,12 @@ impl Channels {
                 answer[..8].copy_from_slice(&code.to_le_bytes());
             }
             lane.inbox.discard();
+            if result.is_ok() {
+                if let Some((sid, until))=defer {
+                    lane.pending=Some((m.tag,answer,sid,until));
+                    continue;
+                }
+            }
             for offset in (0..answer.len()).step_by(admin_wire::PAYLOAD) {
                 let packet = match admin_wire::frame(m.tag, Direction::Response, &answer, offset) {
                     Ok(p) => p,
@@ -281,11 +389,62 @@ fn inspect_membership(login:&mut Login,peer:&mut Login,q:&[u8;128],request:&[u8]
     let mut inspect=|actor:&mut Login|->rt::Result<()> {
         if actor.retirement_binding.is_some_and(|(u,_,_)|u==subject){
             actor.relay_seq=sequence;
-            let result=membership_exec::independent(actor,subject,group,revision,operation);
+            let result=membership_exec::independent(actor,subject,group,revision,operation,&q[48..56]==b"NXMGSEL2");
             sequence=actor.relay_seq;seen=true;result?;
         }Ok(())
     };
     let result=inspect(login).and_then(|_|inspect(peer));
     login.relay_seq=sequence;peer.relay_seq=sequence;
     result?;if seen{Ok(())}else{Err(22)}
+}
+
+fn r2_probe(stage:u64) {
+    let text:&[u8]=match stage {20=>b"R2PROBE s=20 n=0",21=>b"R2PROBE s=21 n=0",_=>b"R2PROBE s=22 n=0"};
+    let _=rt::call(rt::DEBUG_WRITE,text.as_ptr() as u64,text.len() as u64,0);
+}
+
+fn send_answer(key:u64,tag:u64,answer:&[u8;128]) {
+    for offset in (0..answer.len()).step_by(admin_wire::PAYLOAD) {
+        let Ok(packet)=admin_wire::frame(tag,Direction::Response,answer,offset) else {break;};
+        if rt::send_for(key,tag,&packet,25).is_err() {break;}
+    }
+}
+
+fn confirm_context(login:&mut Login,key:u64,request:&[u8],expected:Option<[u8;32]>) -> rt::Result<([u8;32],u64)> {
+    let mut meta = [0; 31];
+    for (i, w) in meta.iter_mut().enumerate() {
+        *w = rt::value(rt::call(rt::IPC_NOTIFY, key, i as u64, META))?;
+    }
+    let sid = bytes::<32>(&meta[5..9]);
+    if expected.is_some_and(|id| id != sid) {return Err(rt::DENIED);}
+    let current = login.inspected_binding(sid)?;
+    if bytes::<32>(&meta[23..27]) != login.route.issuer
+        || bytes::<16>(&meta[9..11]) != current.subject
+        || bytes::<16>(&meta[13..15]) != current.domain
+        || meta[28] != current.epoch
+        || meta[27] == 0
+        || meta[27] > 15
+        || now()? >= meta[29]
+    {
+        return Err(rt::REVOKED);
+    }
+    let mut context = [0; 128];
+    context[..8].copy_from_slice(b"NXACTX01");
+    context[8..24].copy_from_slice(&current.reference);
+    context[24..56].copy_from_slice(&current.head);
+    context[56..72].copy_from_slice(&bytes::<16>(&meta[11..13]));
+    context[72..104].copy_from_slice(&bytes::<32>(&meta[15..19]));
+    context[104..112].copy_from_slice(&meta[27].to_le_bytes());
+    context[112..120].copy_from_slice(&current.epoch.to_le_bytes());
+    exchange(login, &context)?;
+    #[cfg(feature="administration-r2-guest")]
+    if !matches!(admin_command::decode(request),Ok(admin_command::Command::Read(_))) {
+        // Aucun de ces champs ne vient du paquet ELF : sid a été
+        // inspecté et la route appartient à cette instance nsh.
+        let mut binding=[0;128];binding[..8].copy_from_slice(b"NXABND02");
+        binding[8..40].copy_from_slice(&sid);
+        binding[40..72].copy_from_slice(&login.route.client);
+        exchange(login,&binding)?;
+    }
+    Ok((sid,meta[29]))
 }

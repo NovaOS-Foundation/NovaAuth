@@ -222,7 +222,14 @@ impl Wire {
             match common::number(&reply) {
                 rt::OK => return Ok(reply),
                 rt::WOULD_BLOCK => (),
-                _ => return Err(ErrorKind::BrokenPipe),
+                status => {
+                    let mut message=*b"NXADMIN transport op=00 statut=0000000000000000";
+                    message[21]=b"0123456789abcdef"[(op>>4) as usize];
+                    message[22]=b"0123456789abcdef"[(op&15) as usize];
+                    for i in 0..16 {message[31+i]=b"0123456789abcdef"[((status>>(60-4*i))&15) as usize];}
+                    common::marker(&message);
+                    return Err(ErrorKind::BrokenPipe);
+                },
             }
         }
     }
@@ -352,7 +359,7 @@ pub(super) fn dialogue(key: &SigningKey, operation: impl FnOnce(&mut dyn Channel
         .with_server_name("autorite")
         .with_max_fragment_length(MaxFragmentLength::Bits11);
     common::marker(b"NAUTH TLS actif");
-    tls.open(TlsContext::new(&cfg, &mut p))?;
+    tls.open(TlsContext::new(&cfg, &mut p)).map_err(|e|{crate::recovery_bridge::trace(format_args!("R2TLS handshake={:?}",e));e})?;
     guard(until).map_err(TlsError::Io)?;
     if !p.check.verified || !p.signed.get() {
         return Err(TlsError::InvalidCertificate);
@@ -361,3 +368,5 @@ pub(super) fn dialogue(key: &SigningKey, operation: impl FnOnce(&mut dyn Channel
     guard(until).map_err(TlsError::Io)?;
     Ok(())
 }
+
+pub(super) fn diagnostic_clock()->u64 {clock().unwrap_or(u64::MAX)}
