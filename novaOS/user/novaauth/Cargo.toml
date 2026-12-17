@@ -6,6 +6,7 @@ license = "MIT"
 publish = false
 
 [features]
+administration-lab = ["recuperation-lab"]
 recuperation-lab = ["distribution-lab"]
 politiques-lab = []
 distribution-lab = ["politiques-lab", "dep:ed25519-dalek"]
@@ -45,3 +46,11 @@ required-features = ["recuperation-lab"]
 [[example]]
 name = "exec_admission_volume"
 required-features = ["recuperation-lab"]
+
+[[example]]
+name = "administration_volume"
+required-features = ["administration-lab"]
+
+[[example]]
+name = "administration_r2_volume"
+required-features = ["administration-lab"]

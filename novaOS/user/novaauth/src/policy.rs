@@ -6,9 +6,12 @@ pub const READ: u8 = 1;
 pub const WRITE: u8 = 2;
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub(super) struct Installation {
-    id: Id,
-    image: Option<Hash>,
+    pub(super) id: Id,
+    pub(super) image: Option<Hash>,
     revision: u64,
+    #[cfg(feature="administration-lab")]
+    #[serde(default,skip_serializing_if="Option::is_none")]
+    administration: Option<u8>,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Origin {
@@ -85,6 +88,8 @@ impl State {
                     id: new_id,
                     image: Some(image),
                     revision: generation,
+                    #[cfg(feature="administration-lab")]
+                    administration: None,
                 });
             }
             InstallChange::Update(id, image) if image != [0; 32] => {
@@ -93,6 +98,9 @@ impl State {
                     .iter_mut()
                     .find(|i| i.id == id && i.image.is_some())
                     .ok_or(Fault::Denied)?;
+                // Une image différente ne reçoit pas le canal de l'ancienne.
+                #[cfg(feature="administration-lab")]
+                { i.administration = None; }
                 i.image = Some(image);
                 i.revision = generation;
             }
@@ -274,14 +282,62 @@ impl<D: Device, A: Authority> Registry<'_, D, A> {
         origin: Origin,
     ) -> Result<Permission> {
         let (_, s) = self.view()?;
-        if s.user(principal)?.status != Status::Active {
+        s.permission(principal, image, folder_owner, object, origin)
+    }
+}
+
+#[cfg(feature="recuperation-lab")]
+impl State {
+    pub(super) fn authorize_installed_image(&self,owner:Id,id:Id,digest:Hash)->Result<()> {
+        let user=self.user(owner)?;
+        if user.status!=Status::Active || !user.installations.iter().any(|i|i.id==id && i.image==Some(digest)) {
             return Err(Fault::Denied);
         }
-        let installation = s.installation(image.installation)?;
+        Ok(())
+    }
+}
+
+#[cfg(feature="administration-lab")]
+impl State {
+    pub(super) fn administrative_scope(&self,owner:Id,image:Image)->Result<u8> {
+        self.authorize_installed_image(owner,image.installation,image.digest)?;
+        self.administrative_scope_optional(owner,image)?.ok_or(Fault::Denied)
+    }
+    pub(super) fn administrative_scope_optional(&self,owner:Id,image:Image)->Result<Option<u8>> {
+        self.authorize_installed_image(owner,image.installation,image.digest)?;
+        let value=self.installation(image.installation)?.administration;
+        if let Some(value)=value {crate::administration::Scope::parse(value)?;}
+        Ok(value)
+    }
+}
+#[cfg(feature="administration-lab")]
+impl<D:Device,A:Authority> Registry<'_,D,A> {
+    /// Port privé du provisionneur de qualification seulement. Ce choix est
+    /// décidé avec le triplet, lié aux octets attestés et invalidé par Update.
+    /// Aucun appel de cette méthode n'est exposé dans les commandes R1.
+    pub fn provision_administrative_image(&mut self,expected:Head,request:Id,
+        owner:Id,image:Image,scope:Option<crate::administration::Scope>)->Result<Head> {
+        let (head,mut state)=self.view()?;
+        if head!=expected {return Err(Fault::Conflict);}
+        state.authorize_installed_image(owner,image.installation,image.digest)?;
+        let item=state.users.iter_mut().find(|u|u.id==owner).ok_or(Fault::Denied)?
+            .installations.iter_mut().find(|i|i.id==image.installation).ok_or(Fault::Denied)?;
+        item.administration=scope.map(|s|s.bits());
+        self.publish_state(head,state,request,head.generation.checked_add(1).ok_or(Fault::Limit)?)
+    }
+}
+
+impl State {
+    pub(super) fn permission(&self, principal: Id, image: Image, folder_owner: Id,
+        object: u64, origin: Origin) -> Result<Permission> {
+        if self.user(principal)?.status != Status::Active {
+            return Err(Fault::Denied);
+        }
+        let installation = self.installation(image.installation)?;
         if installation.image != Some(image.digest) {
             return Err(Fault::Denied);
         }
-        let owner = s.user(folder_owner)?;
+        let owner = self.user(folder_owner)?;
         if owner.status != Status::Active {
             return Err(Fault::Denied);
         }
@@ -296,7 +352,7 @@ impl<D: Device, A: Authority> Registry<'_, D, A> {
             Origin::Direct if principal == owner.id => 0,
             Origin::Direct => return Err(Fault::Denied),
             Origin::Group(id) => {
-                let group = s
+                let group = self
                     .groups
                     .iter()
                     .find(|g| g.id == id && g.members.contains(&principal))
@@ -318,13 +374,24 @@ impl<D: Device, A: Authority> Registry<'_, D, A> {
     }
 }
 
-#[cfg(feature="recuperation-lab")]
+#[cfg(feature="administration-lab")]
 impl State {
-    pub(super) fn authorize_installed_image(&self,owner:Id,id:Id,digest:Hash)->Result<()> {
-        let user=self.user(owner)?;
-        if user.status!=Status::Active || !user.installations.iter().any(|i|i.id==id && i.image==Some(digest)) {
-            return Err(Fault::Denied);
+    /// Le profil de lecture ne supporte qu'une provenance configurée pour
+    /// l'installation. Une provenance devenue invalide ne devient pas Direct.
+    pub(super) fn required_exec_read(&self, owner: Id, image: Image) -> Result<Option<(u64, Permission)>> {
+        self.authorize_installed_image(owner, image.installation, image.digest)?;
+        let mut rules = self.user(owner)?.rules.iter()
+            .filter(|r| r.installation == image.installation && r.rights & READ != 0);
+        let Some(rule) = rules.next() else { return Ok(None); };
+        if rules.next().is_some() {
+            return Err(Fault::Conflict);
         }
-        Ok(())
+        let permission = self.permission(owner, image, owner, rule.object, rule.origin)?;
+        Ok(Some((rule.object, permission)))
+    }
+
+    pub(super) fn installed_revision(&self,owner:Id,image:Image)->Result<u64>{
+        self.authorize_installed_image(owner,image.installation,image.digest)?;
+        Ok(self.installation(image.installation)?.revision)
     }
 }

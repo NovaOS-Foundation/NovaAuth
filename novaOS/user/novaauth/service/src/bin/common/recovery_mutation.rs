@@ -15,6 +15,10 @@ pub struct Pending {
     confirmed:bool,
     reference:[u8;16],
     captured:bool,
+    #[cfg(feature="administration-r2-guest")]
+    administration:Option<[u8;49]>,
+    #[cfg(feature="membership-r2-guest")]
+    pub selective:Option<crate::membership_transaction::Selective>,
 }
 fn verify(prefix:&[u8],data:&[u8],sig:&[u8])->rt::Result<()> {
     let mut signed=[0;512];let n=prefix.len()+data.len();
@@ -30,7 +34,52 @@ impl Pending {
             return Err(rt::DENIED);
         }
         let plan=state.revoke_plan(grant,object,operation).map_err(|_|rt::DENIED)?;
-        Ok(Self {plan,previous:current,submitted:false,started:false,confirmed:false,reference,captured:false})
+        Ok(Self {plan,previous:current,submitted:false,started:false,confirmed:false,reference,captured:false,
+            #[cfg(feature="administration-r2-guest")] administration:None,
+            #[cfg(feature="membership-r2-guest")] selective:None})
+    }
+    #[cfg(feature="administration-r2-guest")]
+    pub fn from_administration(state:&View,grant:Grant,operation:[u8;16],current:[u8;112],reference:[u8;16],
+        change:novaos_identity::administration::Operation<'_>,retired:Option<&novaos_identity::administration::Retired>)->rt::Result<Self> {
+        if current[..16]!=crate::incarnation::SERVER || current[16..32]!=state.head().domain ||
+            current[32..64]!=incarnation::identity() || current[72..80]!=state.head().generation.to_be_bytes() || current[80..]!=state.head().digest {
+            return Err(rt::DENIED);
+        }
+        let p=state.administration_publication(grant,operation,change,retired).map_err(|e|match e {
+            novaos_identity::Fault::Conflict=>24,
+            novaos_identity::Fault::Limit=>rt::LIMIT,
+            novaos_identity::Fault::BadInput=>rt::BAD_ARGUMENT,
+            novaos_identity::Fault::Uncertain=>UNCERTAIN,
+            novaos_identity::Fault::Unavailable=>rt::TIMED_OUT,
+            novaos_identity::Fault::Corrupt|novaos_identity::Fault::StateMismatch=>rt::REFUSED,
+            _=>rt::DENIED,
+        })?;
+        Ok(Self{plan:p.triplet,previous:current,submitted:false,started:false,confirmed:false,reference,captured:false,administration:Some(p.metadata),
+            #[cfg(feature="membership-r2-guest")] selective:None})
+    }
+    #[cfg(feature="membership-r2-guest")]
+    pub fn from_membership(state:&View,grant:Grant,operation:[u8;16],current:[u8;112],reference:[u8;16],subject:[u8;16],group:[u8;16])->rt::Result<Self> {
+        if current[..16]!=incarnation::SERVER || current[16..32]!=state.head().domain
+            || current[32..64]!=incarnation::identity() || current[72..80]!=state.head().generation.to_be_bytes()
+            || current[80..]!=state.head().digest {return Err(rt::REVOKED);}
+        let removal=state.prepare_membership_removal(grant,operation,subject,group).map_err(|e|match e {
+            novaos_identity::Fault::Conflict=>24,novaos_identity::Fault::Limit=>rt::LIMIT,
+            novaos_identity::Fault::Uncertain=>UNCERTAIN,_=>rt::DENIED})?;
+        let selective=crate::membership_transaction::Selective::new(&removal,&current)?;
+        Ok(Self{plan:removal.triplet,previous:current,submitted:false,started:false,confirmed:false,
+            reference,captured:false,administration:None,selective:Some(selective)})
+    }
+    pub fn started(&self)->bool {self.started}
+    #[cfg(feature="membership-r2-guest")]
+    pub fn reserve_membership(&mut self)->rt::Result<()> {
+        self.selective.as_mut().ok_or(rt::DENIED)?.reserve(&self.previous)
+    }
+    #[cfg(feature="membership-r2-guest")]
+    pub fn finish_membership(&mut self,state:&View,storage:&mut Storage)->rt::Result<()> {
+        if let Some(s) = self.selective.as_mut() {
+            s.finish(state, storage)?;
+        }
+        Ok(())
     }
     pub fn backup(&mut self,epoch:u64,recipients:[[u8;32];2])->rt::Result<()> {
         if !self.confirmed || self.captured {return Err(rt::DENIED);}
@@ -41,6 +90,25 @@ impl Pending {
         result
     }
     pub fn reference(&self)->[u8;16] {self.reference}
+    #[cfg(feature="administration-r2-guest")]
+    pub fn retirement(&self)->Option<([u8;16],u64)> {
+        let m=self.administration?;
+        (m[48]==novaos_recovery::administration::DISABLE).then(||
+            (m[24..40].try_into().unwrap(),u64::from_be_bytes(m[40..48].try_into().unwrap())))
+    }
+    #[cfg(feature="administration-r2-guest")]
+    pub fn verify_retirement(&self,receipt:&[u8])->rt::Result<()> {
+        let (subject,epoch)=self.retirement().ok_or(rt::DENIED)?;
+        let h=self.plan.head();
+        if receipt.len()!=192 || receipt[16..32]!=h.domain || receipt[32..48]!=subject
+            || receipt[48..56]!=epoch.to_be_bytes() || receipt[56..72]!=h.request
+            || receipt[72..80]!=h.generation.to_be_bytes() || receipt[96..128]!=self.previous[80..112] {
+            return Err(rt::DENIED);
+        }
+        let key=VerifyingKey::from_bytes(include_bytes!(env!("NOVA_DECISION_PUB"))).map_err(|_|rt::REFUSED)?;
+        novaos_identity::administration::Retired::verify(incarnation::SERVER,&key,&receipt[..128],&receipt[128..])
+            .map_err(|_|rt::DENIED)?;Ok(())
+    }
     fn proposal(&self)->[u8;160] {
         let mut out=[0;160];out[..112].copy_from_slice(&self.previous);
         out[112..128].copy_from_slice(&self.plan.head().request);
@@ -52,6 +120,8 @@ impl Pending {
     }
     pub fn submit(&mut self,storage:&mut Storage)->rt::Result<()> {
         if self.started {return Err(rt::DENIED);}
+        #[cfg(feature="membership-r2-guest")]
+        if let Some(s)=self.selective.as_mut(){s.close(storage)?;}
         self.started=true;
         let h=*self.plan.head();let lengths=self.plan.parts().map(|p|p.len() as u32);
         storage.begin_next(self.previous[80..112].try_into().unwrap(),h.request,
@@ -62,6 +132,19 @@ impl Pending {
         self.submitted=true;
         let mut client=rpc::Client::new(rt::config(8),incarnation::identity());
         let mut answer=[0;MAX];
+        #[cfg(feature="administration-r2-guest")]
+        let n=if {
+            #[cfg(feature="membership-r2-guest")] {self.selective.is_some()}
+            #[cfg(not(feature="membership-r2-guest"))] {false}
+        } {
+            let mut q=[0;128];q[..112].copy_from_slice(&self.previous);q[112..].copy_from_slice(&h.request);
+            client.exchange(novaos_recovery::membership::PUBLISH,&q,&mut answer).map_err(|_|UNCERTAIN)?
+        }else if let Some(metadata)=self.administration {
+            let mut packet=[0;209];packet[..160].copy_from_slice(&self.proposal());packet[160..].copy_from_slice(&metadata);
+            novaos_recovery::administration::Message::parse(novaos_recovery::administration::PUBLISH,&packet).map_err(|_|UNCERTAIN)?;
+            client.exchange(novaos_recovery::administration::PUBLISH,&packet,&mut answer).map_err(|_|UNCERTAIN)?
+        }else{client.exchange(30,&self.proposal(),&mut answer).map_err(|_|UNCERTAIN)?};
+        #[cfg(not(feature="administration-r2-guest"))]
         let n=client.exchange(30,&self.proposal(),&mut answer).map_err(|_|UNCERTAIN)?;
         if n!=72 || common::number(&answer[HEADER..])!=0 {return Err(UNCERTAIN);}
         verify(RECEIPT,&self.packet(),&answer[HEADER+8..HEADER+n]).map_err(|_|UNCERTAIN)?;

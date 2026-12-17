@@ -563,3 +563,21 @@ fn refuse_implicit_random(_: &mut [u8]) -> core::result::Result<(), getrandom::E
 getrandom::register_custom_getrandom!(refuse_implicit_random);
 
 pub mod exec_admission;
+
+#[cfg(feature = "administration-lab")]
+pub mod subject_admission;
+
+#[cfg(feature = "administration-lab")]
+pub mod administration;
+
+#[cfg(feature = "administration-lab")]
+pub mod membership;
+
+#[cfg(feature="administration-lab")]
+pub mod membership_effectors;
+
+#[cfg(feature="administration-lab")]
+pub mod exec_descriptor;
+
+#[cfg(feature="administration-lab")]
+pub mod exec_selective_message;
