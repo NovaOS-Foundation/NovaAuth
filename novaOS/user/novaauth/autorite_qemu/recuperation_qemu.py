@@ -136,7 +136,17 @@ def fixture(args,stack):
                           {digest(manifest):manifest},{digest(manifest):chunks},approve,deliver,retrieve)
     return dispatcher,holders,administrator
 
+def host_prerequisites():
+    """Contrôle hôte avant toute sortie : Python 3.15 (groupes TLS) et NOVAOS_TMPDIR."""
+    if not hasattr(ssl.SSLContext,"set_groups"):
+        raise SystemExit("Python 3.15 ou plus récent requis : ssl.SSLContext.set_groups absent ("+sys.version.split()[0]+")")
+    tmp=os.environ.get("NOVAOS_TMPDIR")
+    if not tmp or not Path(tmp).is_dir():
+        raise SystemExit("NOVAOS_TMPDIR doit désigner un répertoire temporaire existant hors dépôt")
+    return Path(tmp)
+
 def run(args,environment=None,before_mutation=None,scenario=None,rpc_hook=None):
+    host_prerequisites()
     out=args.sortie
     out.mkdir(parents=True,exist_ok=False)
     # Une coupure peut précéder la première requête applicative : zéro ligne
