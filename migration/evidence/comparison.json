@@ -1,0 +1,43 @@
+{
+  "projection": "6df6c0f8ad3de71607a2d95c9f22d0e491ad0ae7569ca836d65a6b9073e1572f",
+  "reference": "6df6c0f8ad3de71607a2d95c9f22d0e491ad0ae7569ca836d65a6b9073e1572f",
+  "registry": {
+    "projection": "0ad127db3d60bd8e14ac5e584e6c1ab0aa21414e862803fc84dbfc19c254a284",
+    "reference": "dfecbdbab920e592f77e4a40ea81048ee4bdae3667257595eec9919ba141937f"
+  },
+  "seconds": {
+    "projection": {
+      "firmware-aarch64": 6.18,
+      "firmware-x86_64": 6.21,
+      "host-aarch64": 30.79,
+      "host-x86_64": 32.47,
+      "kernel-aarch64": 19.55,
+      "kernel-x86_64": 19.68,
+      "lab-aarch64": 21.38,
+      "lab-x86_64": 21.17,
+      "native-aarch64": 12.51,
+      "native-x86_64": 8.49,
+      "python-aarch64": 17.48,
+      "python-x86_64": 17.08
+    },
+    "reference": {
+      "firmware-aarch64": 4.52,
+      "firmware-x86_64": 6.18,
+      "host-aarch64": 5.71,
+      "host-x86_64": 33.52,
+      "kernel-aarch64": 19.62,
+      "kernel-x86_64": 19.61,
+      "lab-aarch64": 21.89,
+      "lab-x86_64": 21.82,
+      "native-aarch64": 5.84,
+      "native-x86_64": 8.49,
+      "python-aarch64": 16.15,
+      "python-x86_64": 14.77
+    }
+  },
+  "totals": {
+    "elf_headers": 8,
+    "files": 437,
+    "groups": 12
+  }
+}
