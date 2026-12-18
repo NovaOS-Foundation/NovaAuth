@@ -20,6 +20,9 @@ ACTIVE = "ACTIVE"
 DRAINING = "RETRAIT_EN_COURS"
 RETIRED = "RETIREE"
 PENDING, CREATED, CANCELLED = 0, 1, 2
+# Ticket R2 jamais présenté, échu selon une heure invitée attestée ou un
+# redémarrage invité ultérieur attesté. Terminal, posé par l'autorité seule.
+EXPIRED = 3
 MAX_PENDING = 64
 FORMAT = struct.Struct(">8s16s16s32sQ32s32s32s16s32s16s16s")
 SCHEMA = """
@@ -30,7 +33,7 @@ CREATE TABLE exec_events(sequence INTEGER PRIMARY KEY AUTOINCREMENT,
  kind TEXT NOT NULL, packet BLOB NOT NULL);
 CREATE TABLE exec_admissions(op BLOB PRIMARY KEY, server BLOB, domain BLOB,
  incarnation BLOB, owner BLOB, ticket BLOB, packet BLOB NOT NULL,
- sequence INTEGER NOT NULL, state INTEGER NOT NULL CHECK(state IN (0,1,2)),
+ sequence INTEGER NOT NULL, state INTEGER NOT NULL CHECK(state IN (0,1,2,3)),
  child BLOB, terminal_sequence INTEGER,
  UNIQUE(server,domain,incarnation,owner,ticket));
 """

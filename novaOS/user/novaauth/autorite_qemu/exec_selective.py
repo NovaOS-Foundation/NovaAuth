@@ -20,7 +20,19 @@ CREATE TABLE exec_descriptors(op BLOB PRIMARY KEY,server BLOB,domain BLOB,incarn
  subject BLOB,effector BLOB,packet BLOB,proof BLOB,sequence INTEGER);
 CREATE TABLE exec_dependencies(op BLOB,grp BLOB,revision INTEGER,
  PRIMARY KEY(op,grp,revision));
+CREATE TABLE exec_guest_boots(server BLOB NOT NULL,domain BLOB NOT NULL,boot BLOB NOT NULL,
+ first_sequence INTEGER NOT NULL,ticks INTEGER NOT NULL CHECK(ticks>0),ticks_sequence INTEGER NOT NULL,
+ PRIMARY KEY(server,domain,boot));
 '''
+# Décision MOE du 18/12/2026 (option A + C) : état « expiré » d'un descripteur
+# jamais présenté. Jamais déduit de l'horloge de l'autorité (TCG : l'invité
+# peut retarder fortement sur le temps réel). Seuls deux faits signés valent :
+# A. une heure invitée signée du MÊME démarrage (époque noyau) >= échéance ;
+# C. un démarrage invité différent, observé pour la première fois APRÈS
+#    l'inscription du descripteur (le démarrage du ticket est donc terminé).
+# Une ligne exec_admissions existante (en attente, créée, annulée) n'est
+# jamais touchée : seule l'absence totale de présentation est concernée.
+EXPIRY_DEADLINE,EXPIRY_RESTART=1,2
 
 def initialize(path):
  with transaction(path) as db:
@@ -28,6 +40,51 @@ def initialize(path):
    if s.strip():db.execute(s)
 
 def enabled(db):return db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='exec_descriptors'").fetchone() is not None
+
+def require_v2(db):
+ """Refus propre d'une base antérieure : aucune migration implicite."""
+ boots=db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='exec_guest_boots'").fetchone()
+ admissions=db.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='exec_admissions'").fetchone()
+ if boots is None or admissions is None or 'IN (0,1,2,3)' not in admissions[0]:
+  raise Refus('base sélective antérieure au format v2 (état expiré) : migration explicite requise')
+ if db.execute('SELECT 1 FROM exec_descriptors WHERE substr(packet,1,8)!=? LIMIT 1',(wire.MAGIC,)).fetchone():
+  raise Refus('descripteur v1 persistant : migration explicite requise')
+
+def attest(db,d):
+ """Enregistre l'heure invitée signée d'un REGISTER v2 (maximum par démarrage)."""
+ seq=ex.event(db,'exec-guest-clock',d.server+d.domain+d.boot+struct.pack('>Q',d.guest_ticks)+sha256(d.body).digest())
+ row=db.execute('SELECT ticks FROM exec_guest_boots WHERE server=? AND domain=? AND boot=?',(d.server,d.domain,d.boot)).fetchone()
+ if row is None:db.execute('INSERT INTO exec_guest_boots VALUES(?,?,?,?,?,?)',(d.server,d.domain,d.boot,seq,d.guest_ticks,seq))
+ elif d.guest_ticks>row[0]:db.execute('UPDATE exec_guest_boots SET ticks=?,ticks_sequence=? WHERE server=? AND domain=? AND boot=?',(d.guest_ticks,seq,d.server,d.domain,d.boot))
+ return seq
+
+def expire(db):
+ """Pose l'état terminal EXPIRED, idempotent, à partir des seuls faits persistés."""
+ require_v2(db);done=[]
+ rows=db.execute('SELECT d.op,d.packet,d.sequence FROM exec_descriptors d LEFT JOIN exec_admissions a ON a.op=d.op WHERE a.op IS NULL ORDER BY d.sequence').fetchall()
+ for op,packet,sequence in rows:
+  d=wire.Descriptor(packet)
+  clock=db.execute('SELECT ticks,ticks_sequence FROM exec_guest_boots WHERE server=? AND domain=? AND boot=?',(d.server,d.domain,d.boot)).fetchone()
+  if clock is not None and clock[0]>=d.deadline:
+   reason,evidence=EXPIRY_DEADLINE,d.boot+struct.pack('>QQ',clock[0],clock[1])
+  else:
+   later=db.execute('SELECT boot,first_sequence FROM exec_guest_boots WHERE server=? AND domain=? AND boot!=? AND first_sequence>? ORDER BY first_sequence LIMIT 1',(d.server,d.domain,d.boot,sequence)).fetchone()
+   if later is None:continue
+   reason,evidence=EXPIRY_RESTART,later[0]+struct.pack('>QQ',0,later[1])
+  start=ex.event(db,'exec-descriptor-expiry',op+bytes([reason])+evidence+struct.pack('>Q',d.deadline))
+  end=ex.event(db,'expired',sha256(packet).digest()+bytes([ex.EXPIRED])+bytes(32))
+  db.execute('INSERT INTO exec_admissions VALUES(?,?,?,?,?,NULL,?,?,?,?,?)',(op,d.server,d.domain,d.incarnation,d.owner,packet,start,ex.EXPIRED,bytes(32),end))
+  if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='subject_admissions'").fetchone():
+   db.execute('INSERT INTO subject_admissions VALUES(?,?,?,?,?)',(op,d.server,d.domain,d.subject,d.authentication_epoch))
+  done.append(op)
+ return done
+
+def reconcile(path):
+ """Reprise de l'autorité : relit l'état persisté et pose les expirations dues."""
+ with transaction(path) as db:return expire(db)
+
+def expired(db,op):
+ return db.execute('SELECT 1 FROM exec_admissions WHERE op=? AND state=?',(op,ex.EXPIRED)).fetchone() is not None
 
 def registered(db,op):return enabled(db) and db.execute('SELECT 1 FROM exec_descriptors WHERE op=?',(op,)).fetchone() is not None
 
@@ -64,6 +121,10 @@ class Selective:
  def register(self,descriptor,proof):
   d=wire.Descriptor(descriptor.body)
   with transaction(self.path) as db:
+   # L'heure signée vaut attestation même si l'inscription est ensuite refusée.
+   verify(self.api._scope(db,d.server,d.domain)[1],wire.REGISTER,d.body,proof)
+   require_v2(db);attest(db,d);expire(db)
+  with transaction(self.path) as db:
    key=self._active(db,d.server,d.domain,d.incarnation,d.generation,d.head,d.subject,d.authentication_epoch)
    verify(key,wire.REGISTER,d.body,proof);self._groups(db,d)
    if self.authority._decided(db,d.operation) or db.execute('SELECT 1 FROM exec_admissions WHERE op=?',(d.operation,)).fetchone():raise Refus('identifiant déjà utilisé : consulter')
@@ -71,11 +132,13 @@ class Selective:
    sequence=ex.event(db,'exec-descriptor',d.body)
    db.execute('INSERT INTO exec_descriptors VALUES(?,?,?,?,?,?,?,?,?)',(d.operation,d.server,d.domain,d.incarnation,d.subject,d.effector,d.body,proof,sequence))
    db.executemany('INSERT INTO exec_dependencies VALUES(?,?,?)',[(d.operation,g,r) for g,r in sorted({(p.group,p.membership_revision) for p in d.dependencies if p.origin==2})])
+   expire(db)
   data=struct.pack('>Q',sequence)+d.body
   return data,self.authority.key.sign(wire.RECEIPT+data)
  def lookup(self,server,domain,incarnation,op,fresh,proof):
   from reprise import fixed
   packet=fixed(server,16)+fixed(domain,16)+fixed(incarnation,32)+fixed(op,16)+fixed(fresh,32)
+  reconcile(self.path)
   with transaction(self.path) as db:
    scope=self.api._scope(db,server,domain);verify(scope[1],wire.LOOKUP,packet,proof)
    # Historique accessible par l'incarnation active, sans pouvoir de réactivation.
@@ -98,10 +161,13 @@ class Selective:
   return d
  def admit(self,q,digest,proof):
   packet=q.packet()
+  reconcile(self.path)
   with transaction(self.path) as db:
    d=self._bound(db,q,digest)
    key=self._active(db,q.server,q.domain,q.incarnation,q.generation,q.head,q.subject,q.authentication_epoch)
-   verify(key,wire.ADMIT,packet+digest,proof);self._groups(db,d)
+   verify(key,wire.ADMIT,packet+digest,proof)
+   if expired(db,q.op):raise Refusal(8,'EXPIRED : ticket expiré avant présentation, état terminal')
+   self._groups(db,d)
    ep.guard_admission(db,q)
    if db.execute('SELECT 1 FROM exec_admissions WHERE op=? OR (server=? AND domain=? AND incarnation=? AND owner=? AND ticket=?)',(q.op,q.server,q.domain,q.incarnation,q.owner,q.ticket)).fetchone():raise Refus('admission déjà décidée : consulter')
    if self.authority._decided(db,q.op,exec_descriptor=True):raise Refus('identifiant déjà utilisé')
@@ -113,9 +179,11 @@ class Selective:
  def cancel(self,q,digest,proof):
   """Tombe avant admission : preuve noyau d'annulation, jamais simple timeout."""
   data=q.finish(ex.CANCELLED,bytes(32))
+  reconcile(self.path)
   with transaction(self.path) as db:
    self._bound(db,q,digest)
    scope=self.api._scope(db,q.server,q.domain);verify(scope[1],ex.FINISH,data,proof)
+   if expired(db,q.op):raise Refusal(8,'EXPIRED : ticket expiré avant présentation, état terminal')
    if db.execute('SELECT 1 FROM exec_admissions WHERE op=? OR (server=? AND domain=? AND incarnation=? AND owner=? AND ticket=?)',(q.op,q.server,q.domain,q.incarnation,q.owner,q.ticket)).fetchone():raise Refus('issue déjà décidée ou admission existante : consulter')
    start=ex.event(db,'exec-selective-cancel-reserved',q.packet()+digest)
    end=ex.event(db,'cancelled',data)

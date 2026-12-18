@@ -1,7 +1,8 @@
 #![cfg(feature="administration-lab")]
 use novaos_recovery::{exec_descriptor::*,subject_admission,Error};
 use ed25519_dalek::{Signer,SigningKey};
-const FIXTURE:&[u8;800]=include_bytes!("fixtures/exec_descriptor_v1.bin");
+const FIXTURE:&[u8;800]=include_bytes!("fixtures/exec_descriptor_v2.bin");
+const LEGACY_FIXTURE:&[u8;800]=include_bytes!("fixtures/exec_descriptor_v1.bin");
 #[test] fn canonical_shared_python_vector_and_sizes(){
  let d=Descriptor::parse(FIXTURE).unwrap();assert_eq!(d.dependencies().count(),4);
  assert_eq!(MAX_SIZE,800);assert_eq!(d.dependencies().next().unwrap().origin(),1);
@@ -100,20 +101,20 @@ fn kernel_metadata(p:&[u8])->[u64;48] {
  m[35]=1;m[47]=u64::from(p[504]);m
 }
 #[test] fn direct_kernel_metadata_rejects_every_foreign_binding_and_unknown_scope(){
- let mut p=FIXTURE[..584].to_vec();p[295]=1;p[192..224].copy_from_slice(&FIXTURE[72..104]);p[472..504].copy_from_slice(&FIXTURE[72..104]);
+ let mut p=FIXTURE[..584].to_vec();p[295]=1;p[192..224].copy_from_slice(&FIXTURE[72..104]);p[472..488].copy_from_slice(&FIXTURE[72..88]);
  let d=Descriptor::parse(&p).unwrap();let mut m=kernel_metadata(&p);
  assert_eq!(d.matches_launch_metadata(&m),Ok(None));
  for i in [3,4,7,8,11,12,13,14,17,18,21,26,27,29,30,31,32,33,34,35,36,37,38,39,40,41,43,44,45,46,47]{let mut wrong=m;wrong[i]^=1;assert!(d.matches_launch_metadata(&wrong).is_err(),"word {i}");}
  m[26..28].fill(0);d.matches_launch_metadata(&m).unwrap();
  let mut other=p.clone();other[192]^=1;assert!(Descriptor::parse(&other).unwrap().matches_launch_metadata(&m).is_err());
- let mut other=p.clone();other[472]^=1;assert!(Descriptor::parse(&other).unwrap().matches_launch_metadata(&m).is_err());
+ let mut other=p.clone();other[472]^=1;assert!(Descriptor::parse(&other).is_err());
 }
 
 #[test] fn group_descriptor_requires_one_real_read_scope_and_no_admin_channel(){
  let mut p=FIXTURE[..HEADER+2*DEPENDENCY].to_vec();
  p[294]=1;p[295]=2;p[504]=0;
  p[192..224].copy_from_slice(&FIXTURE[72..104]);
- p[472..504].copy_from_slice(&FIXTURE[72..104]);
+ p[472..488].copy_from_slice(&FIXTURE[72..88]);
  let dep=HEADER+DEPENDENCY;
  p[dep..dep+3].copy_from_slice(&[2,2,1]);
  p[dep+8..dep+24].copy_from_slice(&FIXTURE[136..152]);
@@ -134,4 +135,24 @@ fn kernel_metadata(p:&[u8])->[u64;48] {
  assert_eq!(Descriptor::parse(&writable).unwrap().matches_launch_metadata(&m),Err(Error::Scope));
  let mut foreign=p;foreign[dep+8]^=1;
  assert_eq!(Descriptor::parse(&foreign).unwrap().matches_launch_metadata(&m),Err(Error::Scope));
+}
+
+#[test] fn v2_guest_clock_bound_to_boot_and_v1_refused(){
+ assert!(Descriptor::parse(LEGACY_FIXTURE).is_err());
+ let mut v1=*FIXTURE;v1[..8].copy_from_slice(LEGACY);assert!(Descriptor::parse(&v1).is_err());
+ let d=Descriptor::parse(FIXTURE).unwrap();assert_eq!(d.guest_ticks(),100);
+ assert_eq!(&FIXTURE[BOOT..BOOT+16],&FIXTURE[72..88]);
+ for at in [472,487,496,503] {let mut p=*FIXTURE;p[at]^=1;assert!(Descriptor::parse(&p).is_err(),"octet {at}");}
+ let mut p=*FIXTURE;p[488]=0x80;assert!(Descriptor::parse(&p).is_err());
+ // Le registre transmet sans heure ; le signataire l'appose une seule fois.
+ let mut unstamped=*FIXTURE;unstamped[TICKS..TICKS+8].fill(0);
+ let u=Descriptor::parse(&unstamped).unwrap();assert_eq!(u.guest_ticks(),0);
+ assert!(u.same_except_ticks(FIXTURE));assert!(!u.same_except_ticks(&FIXTURE[..799]));
+ let mut other=*FIXTURE;other[224]^=1;assert!(!u.same_except_ticks(&other));
+ let mut stamped=unstamped;stamp(&mut stamped,100).unwrap();assert_eq!(&stamped,FIXTURE);
+ assert!(stamp(&mut stamped,200).is_err());
+ let mut zero=unstamped;assert!(stamp(&mut zero,0).is_err());assert!(stamp(&mut zero,1<<63).is_err());
+ use novaos_recovery::exec_selective_message::{Message,REGISTER as OP};
+ assert!(Message::parse(OP,&unstamped).is_err());assert!(Message::parse(OP,FIXTURE).is_ok());
+ assert!(Message::parse(OP,LEGACY_FIXTURE).is_err());
 }

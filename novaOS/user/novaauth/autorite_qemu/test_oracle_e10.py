@@ -16,9 +16,14 @@ def trace(bob_now, bob_end):
     return '\n'.join(lignes).encode() + b'\n'
 
 
-def rows(bob_admis):
+def rows(bob_admis, expire=True):
     r = [(OP[0], b'A' * 16, 1, 2, 1, CHILD, 3), (OP[1], b'A' * 16, 4, 5, 1, CHILD, 6)]
-    r.append((OP[2], b'B' * 16, 7, 8, 1, CHILD, 9) if bob_admis else (OP[2], b'B' * 16, 7, None, None, None, None))
+    if bob_admis:
+        r.append((OP[2], b'B' * 16, 7, 8, 1, CHILD, 9))
+    elif expire:  # format v2 : l'autorité a posé l'état terminal EXPIRED (3)
+        r.append((OP[2], b'B' * 16, 7, 13, 3, bytes(32), 14))
+    else:  # aucune ligne exec_admissions : état expiré absent
+        r.append((OP[2], b'B' * 16, 7, None, None, None, None))
     r.append((OP[3], b'A' * 16, 10, 11, 2, bytes(32), 12))
     return r
 
@@ -38,7 +43,7 @@ class Oracle(unittest.TestCase):
     def test_sans_terminal_ticket_valide(self):
         # Ticket présenté à temps mais issue durable absente : défaut réel.
         with self.assertRaises(o.Refus) as e:
-            o.verdict(trace(1500, 2100), rows(False), [ALICE, BOB])
+            o.verdict(trace(1500, 2100), rows(False, expire=False), [ALICE, BOB])
         self.assertEqual(str(e.exception), o.SANS_TERMINAL)
 
     def test_nominal(self):
@@ -46,6 +51,28 @@ class Oracle(unittest.TestCase):
         self.assertEqual(fenetres[BOB]['marge'], 600)
         self.assertEqual(fenetres[BOB]['enfants'], [211])
         self.assertEqual([r['etat'] for r in recus], [1, 1, 1, 2])
+
+    def test_perime_exige_l_etat_expire_quand_la_base_est_fournie(self):
+        with self.assertRaises(o.Refus) as e:
+            o.verdict(trace(4379, 4009), rows(False, expire=False), [ALICE, BOB])
+        self.assertEqual(str(e.exception), o.EXPIRE_ABSENT)
+        # Deux descripteurs expirés pour un seul ticket périmé : refusé aussi.
+        double = rows(False) + [(b'\x09' * 16, b'A' * 16, 15, 16, 3, bytes(32), 17)]
+        with self.assertRaises(o.Refus) as e:
+            o.verdict(trace(4379, 4009), double, [ALICE, BOB])
+        self.assertEqual(str(e.exception), o.EXPIRE_ABSENT)
+
+    def test_perime_sans_base_decide_par_la_trace(self):
+        with self.assertRaises(o.Refus) as e:
+            o.verdict(trace(4379, 4009), None, [ALICE, BOB])
+        self.assertEqual(str(e.exception), o.PERIME)
+
+    def test_etat_expire_sans_ticket_perime_refuse(self):
+        r = rows(True)
+        r[2] = (OP[2], b'B' * 16, 7, 13, 3, bytes(32), 14)
+        with self.assertRaises(o.Refus) as e:
+            o.verdict(trace(1500, 2100), r, [ALICE, BOB])
+        self.assertEqual(str(e.exception), o.EXPIRE_INATTENDU)
 
     def test_aucune_consommation(self):
         with self.assertRaises(o.Refus) as e:

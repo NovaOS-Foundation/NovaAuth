@@ -6,7 +6,15 @@ pub const HEADER:usize=512;
 pub const DEPENDENCY:usize=72;
 pub const MAX_DEPENDENCIES:usize=4;
 pub const MAX_SIZE:usize=HEADER+MAX_DEPENDENCIES*DEPENDENCY;
-pub const REGISTER:&[u8]=b"NovaAuth/QEMU/exec-descriptor/register/v1\0";
+pub const REGISTER:&[u8]=b"NovaAuth/QEMU/exec-descriptor/register/v2\0";
+/// v2 (décision MOE du 18/12/2026, état expiré A + C). v1 refusé explicitement.
+pub const MAGIC:&[u8;8]=b"NXEXDP02";
+pub const LEGACY:&[u8;8]=b"NXEXDP01";
+/// 472..488 : époque de démarrage du noyau invité, égale à owner[0..16].
+pub const BOOT:usize=472;
+/// 488..496 : heure invitée en ticks noyau (HZ=250), apposée par le signataire
+/// juste avant la signature ; zéro tant que le registre n'a pas transmis.
+pub const TICKS:usize=488;
 pub const LOOKUP:&[u8]=b"NovaAuth/QEMU/exec-descriptor/lookup/v1\0";
 pub const ADMIT:&[u8]=b"NovaAuth/QEMU/exec-selective/admit/v1\0";
 pub const RECEIPT:&[u8]=b"NovaAuth/QEMU/exec-descriptor/receipt/v1\0";
@@ -40,10 +48,12 @@ impl<'a> Dependency<'a> {
 pub struct Descriptor<'a>(&'a [u8]);
 impl<'a> Descriptor<'a> {
  pub fn parse(p:&'a [u8])->Result<Self>{
-  if p.len()<HEADER || &p[..8]!=b"NXEXDP01" {return Err(Error::Format);}
+  // Format v1 (sans heure invitée) refusé explicitement, aucune conversion.
+  if p.len()>=8 && &p[..8]==LEGACY {return Err(Error::Format);}
+  if p.len()<HEADER || &p[..8]!=MAGIC {return Err(Error::Format);}
   let count=p[295] as usize;
   if !(1..=MAX_DEPENDENCIES).contains(&count) || p.len()!=HEADER+count*DEPENDENCY{return Err(Error::Limit);}
-  for (at,n) in [(8,16),(24,16),(40,32),(72,32),(104,32),(136,16),(160,32),(192,32),(224,16),(240,16),(256,16),(272,16),(296,32),(328,32),(392,32),(432,32),(472,32)] {
+  for (at,n) in [(8,16),(24,16),(40,32),(72,32),(104,32),(136,16),(160,32),(192,32),(224,16),(240,16),(256,16),(272,16),(296,32),(328,32),(392,32),(432,32),(472,16)] {
    if p[at..at+n].iter().all(|&b|b==0){return Err(Error::Format);}
   }
   for at in [152,360,368,376,384,424,464] {
@@ -52,6 +62,7 @@ impl<'a> Descriptor<'a> {
   }
   if !matches!(u16::from_be_bytes(p[292..294].try_into().unwrap()),62|183)
    || !matches!(p[294],1|2) || p[504]&!15!=0 || p[505..512]!=[0;7] || p[256..272]!=p[136..152]
+   || p[BOOT..BOOT+16]!=p[72..88] || u64_at(p,TICKS)>=1<<63 || p[496..504]!=[0;8]
    || u64_at(p,384)>4*1024*1024 || u64_at(p,376)+u64_at(p,384)>=1<<63 {return Err(Error::Scope);}
   let d=Self(p);let mut previous=None;
   for (i,item) in d.dependencies().enumerate(){
@@ -67,6 +78,11 @@ impl<'a> Descriptor<'a> {
  pub fn digest(self)->[u8;32]{hash(self.0)}
  pub fn dependencies(self)->impl Iterator<Item=Dependency<'a>>{self.0[HEADER..].chunks_exact(DEPENDENCY).map(Dependency)}
  pub fn operation(self)->[u8;16]{self.0[224..240].try_into().unwrap()}
+ pub fn guest_ticks(self)->u64{u64_at(self.0,TICKS)}
+ /// Même descripteur au champ horaire près : seul le signataire l'appose.
+ pub fn same_except_ticks(self,other:&[u8])->bool{
+  let p=self.0;p.len()==other.len() && p[..TICKS]==other[..TICKS] && p[TICKS+8..]==other[TICKS+8..]
+ }
  /// La tête initiale reste immuable. La requête porte séparément la tête fraîche.
  pub fn matches(self,q:&crate::subject_admission::Request)->Result<()> {
   let p=q.bytes();
@@ -83,6 +99,13 @@ impl<'a> Descriptor<'a> {
   message[n+8..n+8+self.0.len()].copy_from_slice(self.0);
   key.verify_strict(&message[..n+8+self.0.len()],&Signature::from_bytes(signature)).map_err(|_|Error::Crypto)
  }
+}
+
+/// Apposition par le signataire de l'heure invitée courante (ticks noyau).
+/// Refuse un descripteur déjà horodaté ou une heure nulle.
+pub fn stamp(p:&mut [u8],ticks:u64)->Result<()>{
+ if p.len()<HEADER || &p[..8]!=MAGIC || u64_at(p,TICKS)!=0 || ticks==0 || ticks>=1<<63 {return Err(Error::Format);}
+ p[TICKS..TICKS+8].copy_from_slice(&ticks.to_be_bytes());Descriptor::parse(p).map(|_|())
 }
 
 /// Fragments de 128 octets ; l'assemblage emprunte le buffer déjà possédé par
@@ -167,7 +190,7 @@ impl<'a> Descriptor<'a> {
    || p[328..344]!=bytes::<16>(&m[40..42])
    || u64_at(p,360)!=m[36] || u64_at(p,368)!=m[37] || u64_at(p,384)!=m[38]
    || u64_at(p,424)!=m[39] || p[432..464]!=bytes::<32>(&m[18..22])
-   || u64_at(p,464)!=m[3] || p[472..504]!=p[72..104] || u64::from(p[504])!=m[47]
+   || u64_at(p,464)!=m[3] || p[BOOT..BOOT+16]!=p[72..88] || u64::from(p[504])!=m[47]
    || (m[26..28]!=[0;2] && self.operation()!=bytes::<16>(&m[26..28])) {return Err(Error::Scope);}
 
   let mut files=self.dependencies().skip(1);

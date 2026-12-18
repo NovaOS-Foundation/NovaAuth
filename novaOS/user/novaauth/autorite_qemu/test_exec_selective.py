@@ -14,14 +14,15 @@ class Selective(unittest.TestCase):
  def setUp(self):
   self.m=fixture.Membership();self.m.setUp();self.addCleanup(self.m.doCleanups);self.f=self.m.f
   s.initialize(self.f.path);self.api=s.Selective(self.f.authority)
- def descriptor(self,op=b'Q'*16,groups=()):
-  q=replace(self.f.ticket,op=op)
+ def descriptor(self,op=b'Q'*16,groups=(),deadline=12345,ticks=100,boot=None,owner=None):
+  q=replace(self.f.ticket,op=op,owner=owner or self.f.ticket.owner)
   v=dict(server=q.server,domain=q.domain,incarnation=q.incarnation,owner=q.owner,
    effector=b'E'*32,subject=q.subject,authentication_epoch=q.authentication_epoch,
    session=q.session,route=b'R'*32,operation=op,installation=q.installation,
    recipient=q.subject,package=b'P'*16,version=1,machine=62,role=1,image=q.image,
    volume=b'V'*32,object=11,object_revision=2,offset=64,image_size=1024,
-   manifest=b'M'*32,generation=q.generation,head=q.head,deadline=12345,clock=b'C'*32)
+   manifest=b'M'*32,generation=q.generation,head=q.head,deadline=deadline,
+   boot=q.owner[:16] if boot is None else boot,guest_ticks=ticks)
   ds=[w.Dependency(1,1,0,q.subject,11,bytes(16),0,0,2)]
   ds += [w.Dependency(2,2,1,q.subject,12+i,g,3,2,2) for i,g in enumerate(groups)]
   return w.Descriptor.encode(v,ds)
@@ -158,7 +159,7 @@ class Selective(unittest.TestCase):
   self.m.ack(4,b'E'*32)
  def test_canonical_sizes_versions_and_padding(self):
   d=self.descriptor(groups=(b'G'*16,b'H'*16,b'I'*16));self.assertEqual(len(d.body),800)
-  for data in (d.body[:-1],d.body+b'\0',b'NXEXDP02'+d.body[8:],d.body[:504]+b'X'+d.body[505:]):
+  for data in (d.body[:-1],d.body+b'\0',b'NXEXDP03'+d.body[8:],b'NXEXDP01'+d.body[8:],d.body[:496]+b'\1'+d.body[497:],d.body[:472]+b'Z'+d.body[473:],d.body[:504]+b'X'+d.body[505:]):
    with self.assertRaises(r.Refus):w.Descriptor(data)
   for at in (295,512,513,515):
    p=bytearray(d.body);p[at]=255
@@ -201,6 +202,83 @@ class Selective(unittest.TestCase):
  def test_python_rust_fixture_matches_exactly(self):
   from pathlib import Path
   self.assertEqual(self.descriptor(groups=(b'G'*16,b'H'*16,b'I'*16)).body,
-   (Path(__file__).parent.parent/'recuperation/tests/fixtures/exec_descriptor_v1.bin').read_bytes())
+   (Path(__file__).parent.parent/'recuperation/tests/fixtures/exec_descriptor_v2.bin').read_bytes())
+
+class Expiry(Selective):
+ """Décision MOE du 18/12/2026, option A + C : état terminal « expiré »."""
+ def state(self,d):
+  with r.transaction(self.f.path) as db:
+   row=db.execute('SELECT state FROM exec_admissions WHERE op=?',(d.operation,)).fetchone()
+  return None if row is None else row[0]
+ def cancel(self,d):
+  q=self.request(d);digest=sha256(d.body).digest()
+  return self.api.cancel(q,digest,self.f.server.sign(ex.FINISH+q.finish(ex.CANCELLED,bytes(32))))
+ def events(self,kind):
+  with r.transaction(self.f.path) as db:return db.execute('SELECT count(*) FROM exec_events WHERE kind=?',(kind,)).fetchone()[0]
+ def test_expired_after_attested_deadline_and_late_presentation_refused(self):
+  d=self.descriptor(b'A'*16,deadline=1000,ticks=100);self.register(d);self.assertIsNone(self.state(d))
+  self.register(self.descriptor(b'B'*16,deadline=5000,ticks=1000))
+  self.assertEqual(self.state(d),ex.EXPIRED)
+  for present in (self.admit,self.cancel):
+   with self.assertRaisesRegex(s.Refusal,'EXPIRED') as caught:present(d)
+   self.assertEqual(caught.exception.status,8)
+  self.assertEqual(self.state(d),ex.EXPIRED);self.assertEqual(self.events('expired'),1)
+ def test_never_before_the_attested_deadline_nor_from_authority_clock(self):
+  d=self.descriptor(b'A'*16,deadline=1000,ticks=100);self.register(d)
+  self.register(self.descriptor(b'B'*16,deadline=5000,ticks=999))
+  self.assertEqual(s.reconcile(self.f.path),[]);self.assertIsNone(self.state(d))
+  self.admit(d);self.assertEqual(self.state(d),ex.PENDING)
+ def test_own_registration_after_kernel_deadline_is_expired_immediately(self):
+  d=self.descriptor(b'A'*16,deadline=1000,ticks=1000);self.register(d)
+  self.assertEqual(self.state(d),ex.EXPIRED)
+ def test_later_guest_boot_expires_unpresented_descriptors_only(self):
+  older=self.descriptor(b'O'*16,owner=b'N'*32,deadline=100000,ticks=5);self.register(older)
+  d=self.descriptor(b'A'*16,deadline=100000,ticks=10);self.register(d)
+  self.assertEqual(self.state(older),ex.EXPIRED,'démarrage A attesté après inscription : N terminé')
+  self.register(self.descriptor(b'C'*16,owner=b'N'*32,ticks=6))
+  self.assertIsNone(self.state(d),'paquet tardif d\'un démarrage déjà connu : jamais ultérieur')
+  self.register(self.descriptor(b'Z'*16,owner=b'Y'*32,ticks=1))
+  self.assertEqual(self.state(d),ex.EXPIRED)
+  with self.assertRaisesRegex(s.Refusal,'EXPIRED'):self.admit(d)
+ def test_pending_created_and_cancelled_admissions_are_never_expired(self):
+  pending=self.descriptor(b'P'*16,deadline=1000);created=self.descriptor(b'C'*16,deadline=1000)
+  cancelled=self.descriptor(b'X'*16,deadline=1000)
+  for d in (pending,created,cancelled):self.register(d)
+  self.admit(pending);self.admit(created);self.finish(created,1);self.cancel(cancelled)
+  self.register(self.descriptor(b'T'*16,deadline=99999,ticks=5000))
+  self.register(self.descriptor(b'U'*16,owner=b'Y'*32,deadline=99999,ticks=1))
+  self.assertEqual([self.state(d) for d in (pending,created,cancelled)],[ex.PENDING,ex.CREATED,ex.CANCELLED])
+ def test_authority_restart_rereads_persisted_attestation_idempotently(self):
+  d=self.descriptor(b'A'*16,deadline=1000);self.register(d)
+  late=self.descriptor(b'B'*16,ticks=2000)
+  with r.transaction(self.f.path) as db:s.attest(db,late)  # attestation persistée, autorité arrêtée
+  self.assertIsNone(self.state(d))
+  self.api=s.Selective(self.f.authority)
+  self.assertEqual(s.reconcile(self.f.path),[d.operation]);self.assertEqual(s.reconcile(self.f.path),[])
+  self.assertEqual(self.state(d),ex.EXPIRED);self.assertEqual(self.events('expired'),1)
+  with r.transaction(self.f.path) as db:
+   row=db.execute('SELECT child,terminal_sequence>sequence,ticket FROM exec_admissions WHERE op=?',(d.operation,)).fetchone()
+   self.assertEqual(row,(bytes(32),1,None))
+   self.assertEqual(db.execute('SELECT count(*) FROM subject_admissions WHERE op=?',(d.operation,)).fetchone(),(1,))
+ def test_attested_time_is_monotonic_per_boot(self):
+  d=self.descriptor(b'A'*16,deadline=1000);self.register(d)
+  self.register(self.descriptor(b'B'*16,ticks=900));self.register(self.descriptor(b'C'*16,ticks=50))
+  with r.transaction(self.f.path) as db:
+   self.assertEqual(db.execute('SELECT ticks FROM exec_guest_boots').fetchall(),[(900,)])
+  self.assertIsNone(self.state(d))
+ def test_v1_format_and_pre_v2_database_refused(self):
+  from pathlib import Path
+  v1=(Path(__file__).parent.parent/'recuperation/tests/fixtures/exec_descriptor_v1.bin').read_bytes()
+  with self.assertRaisesRegex(r.Refus,'v1'):w.Descriptor(v1)
+  import exec_selective_rpc as rpc
+  peer=self.f.server.public_key().public_bytes_raw();d=self.descriptor()
+  body=d.server+d.domain+d.incarnation+v1[:472]+v1[472:]+self.f.server.sign(b'NovaAuth/QEMU/exec-descriptor/register/v1\0'+v1)
+  with self.assertRaisesRegex(r.Refus,'v1'):rpc.request(self.f.path,self.f.key,peer,self.f.scope,rpc.REGISTER,body,selective=True)
+  with r.transaction(self.f.path) as db:db.execute('DROP TABLE exec_guest_boots')
+  with self.assertRaisesRegex(r.Refus,'migration explicite'):self.register(d)
+  with self.assertRaisesRegex(r.Refus,'migration explicite'):s.reconcile(self.f.path)
+ def test_unbound_boot_and_unstamped_time_refused(self):
+  for kw in (dict(ticks=0),dict(boot=b'K'*16)):
+   with self.assertRaises(r.Refus):self.descriptor(**kw)
 
 if __name__=='__main__':unittest.main()

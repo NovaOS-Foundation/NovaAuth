@@ -2,7 +2,7 @@
 from reprise import Recovery,Refus,fixed,transaction
 from administration_epochs import SubjectAdmission
 from exec_descriptor import Descriptor
-from exec_selective import Selective,enabled
+from exec_selective import Selective,enabled,require_v2,expire
 REGISTER,LOOKUP,ADMIT,CANCEL=62,63,64,65
 
 def request(database,key,peer,scope,operation,body,*,selective=False):
@@ -12,6 +12,8 @@ def request(database,key,peer,scope,operation,body,*,selective=False):
  if body[:32]!=server+domain:raise Refus('portée substituée')
  with transaction(database) as db:
   if not enabled(db):raise Refus('registre descripteurs non initialisé')
+  # Reprise : chaque requête relit l'état persisté et pose les expirations dues.
+  require_v2(db);expire(db)
  authority=Recovery(database,key);authority.observe_peer(server,domain,bytes([1])*32,peer)
  api=Selective(authority);q,proof=body[64:-64],body[-64:]
  if operation==REGISTER:

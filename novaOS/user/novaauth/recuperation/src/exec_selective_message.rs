@@ -9,7 +9,8 @@ pub struct Message<'a>{operation:u16,body:&'a[u8]}
 impl<'a> Message<'a>{
  pub fn parse(operation:u16,body:&'a[u8])->Result<Self>{
   match operation {
-   REGISTER=>{d::Descriptor::parse(body)?;},
+   // L'heure invitée est obligatoire dans le paquet signé (format v2).
+   REGISTER=>{if d::Descriptor::parse(body)?.guest_ticks()==0{return Err(Error::Format);}},
    LOOKUP=>{if body.len()!=112 || [(0,16),(16,32),(32,64),(64,80),(80,112)].iter().any(|&(a,b)|body[a..b].iter().all(|&v|v==0)){return Err(Error::Format);}},
    ADMIT|CANCEL=>{if body.len()!=312 || body[280..]==[0;32]{return Err(Error::Format);}Request::parse(&body[..280])?;},
    _=>return Err(Error::Format),

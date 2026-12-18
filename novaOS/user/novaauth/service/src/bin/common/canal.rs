@@ -158,6 +158,12 @@ mod ipc_deadline;
 pub(super) fn wait_ticks(until: u64) -> Result<u64, ErrorKind> {
     ipc_deadline::ticks_until(until, clock()?).ok_or(ErrorKind::TimedOut)
 }
+/// Heure invitée en ticks noyau : NOW vaut ticks*1000/HZ ms avec HZ=250
+/// (profil QEMU, cf. ipc_deadline.rs), donc ticks = NOW/4 exactement.
+#[allow(dead_code)]
+pub(crate) fn guest_ticks() -> Result<u64, ErrorKind> {
+    Ok(clock()? / 4)
+}
 pub(super) fn guard(until: u64) -> Result<u64, ErrorKind> {
     let now = clock()?;
     until

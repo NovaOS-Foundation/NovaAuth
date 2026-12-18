@@ -7,23 +7,28 @@ from dataclasses import dataclass
 import struct
 from reprise import Refus, fixed
 
-MAGIC=b'NXEXDP01'
+MAGIC=b'NXEXDP02'
+LEGACY=b'NXEXDP01'  # Format v1 sans heure invitée : refusé explicitement.
 HEADER=512
 DEPENDENCY=72
 MAX_DEPENDENCIES=4
 MAX_SIZE=HEADER+DEPENDENCY*MAX_DEPENDENCIES
-REGISTER=b'NovaAuth/QEMU/exec-descriptor/register/v1\0'
+REGISTER=b'NovaAuth/QEMU/exec-descriptor/register/v2\0'
 LOOKUP=b'NovaAuth/QEMU/exec-descriptor/lookup/v1\0'
 ADMIT=b'NovaAuth/QEMU/exec-selective/admit/v1\0'
 RECEIPT=b'NovaAuth/QEMU/exec-descriptor/receipt/v1\0'
 # Offsets stables, entiers big endian, aucun champ implicite ou tronqué.
+# v2 : 472..488 époque de démarrage du noyau invité (= owner[0:16]),
+# 488..496 heure invitée en ticks noyau (HZ=250) au moment de la signature,
+# 496..504 réservé à zéro. L'échéance 464 est comparée à cette heure.
 FIELDS=(('server',8,16),('domain',24,16),('incarnation',40,32),
  ('owner',72,32),('effector',104,32),('subject',136,16),('session',160,32),
  ('route',192,32),('operation',224,16),('installation',240,16),
  ('recipient',256,16),('package',272,16),('image',296,32),('volume',328,32),
- ('manifest',392,32),('head',432,32),('clock',472,32))
+ ('manifest',392,32),('head',432,32),('boot',472,16))
 NUMBERS=(('authentication_epoch',152),('object',360),('object_revision',368),
- ('offset',376),('image_size',384),('generation',424),('deadline',464))
+ ('offset',376),('image_size',384),('generation',424),('deadline',464),
+ ('guest_ticks',488))
 
 @dataclass(frozen=True)
 class Dependency:
@@ -61,6 +66,7 @@ class Descriptor:
  body:bytes
  def __post_init__(self):
   p=self.body
+  if isinstance(p,bytes) and p[:8]==LEGACY:raise Refus('version descripteur : format v1 sans heure invitée refusé, NXEXDP02 requis')
   if not isinstance(p,bytes) or len(p)<HEADER or p[:8]!=MAGIC:raise Refus('version descripteur')
   count=p[295]
   if not 1<=count<=MAX_DEPENDENCIES or len(p)!=HEADER+count*DEPENDENCY:raise Refus('LIMIT : taille descripteur')
@@ -70,6 +76,7 @@ class Descriptor:
    if n>=2**63 or (name not in ('offset','object_revision','generation') and n==0):raise Refus('entier descripteur invalide')
   if int.from_bytes(p[292:294],'big') not in (62,183) or p[294] not in (1,2):raise Refus('architecture ou rôle invalide')
   if p[504]&~15 or p[505:512]!=bytes(7) or self.recipient!=self.subject:raise Refus('liaison destinataire invalide')
+  if p[496:504]!=bytes(8) or self.boot!=self.owner[:16]:raise Refus('horloge invitée non liée au démarrage du titulaire')
   if self.image_size>4*1024*1024 or self.offset+self.image_size>=2**63:raise Refus('LIMIT : image')
   ds=self.dependencies
   if sum(d.action==1 for d in ds)!=1 or ds[0].action!=1:raise Refus('installation nécessaire absente')

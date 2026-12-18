@@ -209,13 +209,16 @@ pub(super) fn register(state:&View,storage:&mut Storage,q:&[u8;128])->rt::Result
  let mut buffer=[0;DESCRIPTOR_HEADER+2*DEPENDENCY];
  let n=if scoped {buffer.len()} else {DESCRIPTOR_HEADER+DEPENDENCY};
  let mut p=&mut buffer[..n];
- p[..8].copy_from_slice(b"NXEXDP01");p[8..24].copy_from_slice(&incarnation::SERVER);p[24..40].copy_from_slice(&incarnation::DOMAIN);p[40..72].copy_from_slice(&incarnation::identity());
+ p[..8].copy_from_slice(novaos_recovery::exec_descriptor::MAGIC);p[8..24].copy_from_slice(&incarnation::SERVER);p[24..40].copy_from_slice(&incarnation::DOMAIN);p[40..72].copy_from_slice(&incarnation::identity());
  p[72..104].copy_from_slice(&q[24..56]);p[104..136].copy_from_slice(&bytes::<32>(&m[43..47]));p[136..152].copy_from_slice(&grant.subject());put(&mut p,152,m[31]);
  p[160..192].copy_from_slice(&q[56..88]);p[192..224].copy_from_slice(&q[24..56]);let op:[u8;16]=common::random()?[..16].try_into().unwrap();p[224..240].copy_from_slice(&op);
  p[240..256].copy_from_slice(&bytes::<16>(&m[12..14]));p[256..272].copy_from_slice(&grant.subject());p[272..288].copy_from_slice(&own.package);p[288..292].copy_from_slice(&own.version.to_be_bytes());p[292..294].copy_from_slice(&own.machine.to_be_bytes());p[294]=1;p[295]=1+u8::from(scoped);
  p[296..328].copy_from_slice(&bytes::<32>(&m[14..18]));p[328..344].copy_from_slice(&state.head().volume[0]);p[344..360].copy_from_slice(&state.head().volume[1]);
  for(at,n)in[(360,own.object),(368,own.revision),(376,own.offset),(384,own.size),(424,state.head().generation),(464,m[3])]{put(&mut p,at,n);}
- p[392..424].copy_from_slice(&own.manifest);p[432..464].copy_from_slice(&state.head().digest);p[472..504].copy_from_slice(&q[24..56]);p[504]=own.administration;
+ p[392..424].copy_from_slice(&own.manifest);p[432..464].copy_from_slice(&state.head().digest);
+ // v2 : époque de démarrage du titulaire (owner[0..16]) ; l'heure invitée
+ // (488..496) reste nulle, le signataire l'appose sous sa signature.
+ p[472..488].copy_from_slice(&q[24..40]);p[504]=own.administration;
  p[512]=1;p[513]=1;p[520..536].copy_from_slice(&grant.subject());put(&mut p,536,own.object);put(&mut p,576,own.image_revision);
  if let Some(need)=file {
   let Origin::Group(group)=need.origin else {return Err(rt::DENIED);};
@@ -230,9 +233,11 @@ pub(super) fn register(state:&View,storage:&mut Storage,q:&[u8;128])->rt::Result
  }
  let d=Descriptor::parse(&p).map_err(|_|rt::REFUSED)?;validate(state,storage,d,&m)?;
  let mut answer=[0;MAX];match exchange(62,&p,&mut answer) {
-  Ok(n)=>{let a=&answer[HEADER+8..HEADER+8+n];if n!=p.len()+72 || a[8..8+p.len()]!=*p{return Err(rt::REFUSED);}
-   d.verify_registration(&key()?,number(a,0),a[8+p.len()..].try_into().unwrap()).map_err(|_|rt::REFUSED)?;}
-  Err(UNCERTAIN)=>{let(n,q)=query(op,&mut answer)?;let(_,found)=novaos_recovery::exec_descriptor::verify_lookup(&key()?,&q,&answer[HEADER+8..HEADER+8+n]).map_err(|_|rt::REFUSED)?;if found.bytes()!=p{return Err(rt::REFUSED);}}
+  Ok(n)=>{let a=&answer[HEADER+8..HEADER+8+n];if n!=p.len()+72 || !d.same_except_ticks(&a[8..8+p.len()]){return Err(rt::REFUSED);}
+   // Reçu sur le descripteur horodaté par le signataire, jamais sur une heure nulle.
+   let stamped=Descriptor::parse(&a[8..8+p.len()]).map_err(|_|rt::REFUSED)?;if stamped.guest_ticks()==0{return Err(rt::REFUSED);}
+   stamped.verify_registration(&key()?,number(a,0),a[8+p.len()..].try_into().unwrap()).map_err(|_|rt::REFUSED)?;}
+  Err(UNCERTAIN)=>{let(n,q)=query(op,&mut answer)?;let(_,found)=novaos_recovery::exec_descriptor::verify_lookup(&key()?,&q,&answer[HEADER+8..HEADER+8+n]).map_err(|_|rt::REFUSED)?;if !d.same_except_ticks(found.bytes()) || found.guest_ticks()==0{return Err(rt::REFUSED);}}
   Err(e)=>return Err(e),
  }
  command(leaf,4,op,0,[0;32])?;common::marker(if scoped {b"NXSELECT descripteur Groupe durable lie avant remise"} else {b"NXSELECT descripteur Direct durable lie avant remise"});Ok(())

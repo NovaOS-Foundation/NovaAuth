@@ -4,7 +4,8 @@ use crate::{canal, incarnation, recovery_rpc as rpc, runtime as rt};
 use ed25519_dalek::{Signer, SigningKey};
 use embedded_tls::TlsError;
 use novaos_recovery::{
-    exec_selective_message::{Message,MAX_SIGNED},
+    exec_descriptor::stamp,
+    exec_selective_message::{Message,MAX_SIGNED,REGISTER},
     framing::{HEADER, Header, MAX},
 };
 pub fn serve(key: &SigningKey, port: u64, id: &[u8; 32], first: rt::ReceiveV1) -> rt::Result<()> {
@@ -19,6 +20,12 @@ pub fn serve(key: &SigningKey, port: u64, id: &[u8; 32], first: rt::ReceiveV1) -
         || request[HEADER + 32..HEADER + 64] != *id
     {
         return Err(rt::DENIED);
+    }
+    if h.operation == REGISTER {
+        // Format v2 : heure invitée courante (ticks noyau, HZ=250, NOW en ms)
+        // apposée sous la signature, comparable à l'échéance m[3] du ticket.
+        let ticks = canal::guest_ticks().map_err(|_| rt::DENIED)?;
+        stamp(&mut request[HEADER + 64..HEADER + n], ticks).map_err(|_| rt::BAD_ARGUMENT)?;
     }
     let q = Message::parse(h.operation, &request[HEADER + 64..HEADER + n])
         .map_err(|_| rt::BAD_ARGUMENT)?;
