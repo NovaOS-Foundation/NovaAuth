@@ -24,7 +24,7 @@ def build(identity, version, arch, files):
         if len(payload)+len(content)>4*1024*1024:
             raise ValueError("taille de paquet excessive")
         if (len(content)<64 or content[:7]!=b"\x7fELF\x02\x01\x01"
-                or struct.unpack_from("<HH",content,16)!=(2,MACHINES[arch])):
+                or struct.unpack_from("<HH",content,16) not in ((2,MACHINES[arch]),(3,MACHINES[arch]))):
             raise ValueError("ELF incompatible")
         manifest.append(len(name))
         manifest.extend(name.encode("ascii"))

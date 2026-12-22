@@ -93,7 +93,8 @@ fn name(bytes: &[u8]) -> Result<&str> {
 fn check_machine(image: &[u8], machine: Machine) -> Result<()> {
     let header = image.get(..64).ok_or(Error::Format)?;
     if &header[..7] != b"\x7fELF\x02\x01\x01"
-        || header[16..18] != 2u16.to_le_bytes()
+        // ET_EXEC, ou ET_DYN (static-pie v0.25.2) : relocations controlees par le chargeur.
+        || ![2u16, 3].iter().any(|t| header[16..18] == t.to_le_bytes())
         || header[20..24] != 1u32.to_le_bytes()
         || header[52..54] != 64u16.to_le_bytes()
     {
