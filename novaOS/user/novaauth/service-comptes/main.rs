@@ -235,8 +235,7 @@ impl Service {
             }
             let mot = self.nouveau(&format!("Premier compte, administrateur. Mot de passe de {nom}"))?;
             let r = self.registre.as_mut().unwrap();
-            r.premier_compte(nom, &mot, &mut self.src)?;
-            self.jeton = Some(r.connecter(nom, &mot, &mut self.src)?);
+            self.jeton = Some(r.premier_compte(nom, &mot, &mut self.src)?);
             return Ok((0, String::new()));
         }
         if op == w::LOGIN {
@@ -284,9 +283,7 @@ impl Service {
                 if autre {
                     r.imposer_mot_de_passe(&j, &ancien, nom, &neuf, src)?;
                 } else {
-                    r.changer_mot_de_passe(&j, &ancien, &neuf, src)?;
-                    // Toutes ses sessions viennent de se fermer : celle-ci a donné la preuve.
-                    self.jeton = Some(r.connecter(&moi, &neuf, src)?);
+                    self.jeton = Some(r.changer_mot_de_passe(&j, &ancien, &neuf, src)?);
                 }
             }
             w::GROUP_ADD => r.creer_groupe(&j, nom, src)?,

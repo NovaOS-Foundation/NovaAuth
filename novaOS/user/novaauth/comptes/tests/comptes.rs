@@ -59,8 +59,7 @@ fn monde() -> Monde {
 fn alice() -> (Registre<Cle>, Cle, Monde, Jeton) {
     let (cle, mut m) = (Cle::neuve(), monde());
     let mut r = Registre::ouvrir(cle.clone(), COUT).ok().unwrap();
-    r.premier_compte("alice", A, &mut m).unwrap();
-    let j = r.connecter("alice", A, &mut m).ok().unwrap();
+    let j = r.premier_compte("alice", A, &mut m).ok().unwrap();
     (r, cle, m, j)
 }
 fn rouvrir(cle: &Cle) -> Resultat<Registre<Cle>> {
@@ -180,8 +179,11 @@ fn retraits_ferment_les_sessions() {
     assert_eq!(refus(r.connecter("bob", B, &mut m)), Refus::Echec);
     r.suspendre(&j, "bob", false, &mut m).unwrap();
     let b = r.connecter("bob", B, &mut m).ok().unwrap();
-    r.changer_mot_de_passe(&b, B, A, &mut m).unwrap();
-    assert_eq!(refus(r.qui(&b)), Refus::Interdit);
+    let autre = r.connecter("bob", B, &mut m).ok().unwrap();
+    let neuve = r.changer_mot_de_passe(&b, B, A, &mut m).ok().unwrap();
+    // L'ancienne session et les autres se ferment, la nouvelle est ouverte.
+    assert_eq!((refus(r.qui(&b)), refus(r.qui(&autre))), (Refus::Interdit, Refus::Interdit));
+    assert_eq!(r.qui(&neuve).unwrap().nom, "bob");
     assert_eq!(refus(r.connecter("bob", B, &mut m)), Refus::Echec);
     let b = r.connecter("bob", A, &mut m).ok().unwrap();
     r.imposer_mot_de_passe(&j, A, "bob", B, &mut m).unwrap();
@@ -303,7 +305,7 @@ fn registre_plein_tient_dans_son_emplacement() {
 fn cout_ordinaire() {
     let mut m = monde();
     let mut r = Registre::ouvrir(Cle::neuve(), Cout::ORDINAIRE).ok().unwrap();
-    r.premier_compte("alice", A, &mut m).unwrap();
+    r.premier_compte("alice", A, &mut m).ok().unwrap();
     assert_eq!(refus(r.connecter("alice", B, &mut m)), Refus::Echec);
     r.connecter("alice", A, &mut m).ok().unwrap();
 }

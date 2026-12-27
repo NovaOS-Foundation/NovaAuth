@@ -134,8 +134,9 @@ impl<S: Support> Registre<S> {
         if c.administrateur { Ok(c.id) } else { Err(Refus::Interdit) }
     }
 
-    /// Une seule fois par support : après, il y a toujours un administrateur.
-    pub fn premier_compte(&mut self, nom: &str, mot: &[u8], src: &mut impl Sources) -> Resultat<()> {
+    /// Une seule fois par support : après, il y a toujours un administrateur. Rend
+    /// sa session : celui qui vient de choisir le mot de passe n'a pas à le prouver.
+    pub fn premier_compte(&mut self, nom: &str, mot: &[u8], src: &mut impl Sources) -> Resultat<Jeton> {
         if !self.vierge() {
             return Err(if self.ferme { Refus::Incertain } else { Refus::Interdit });
         }
@@ -150,7 +151,18 @@ impl<S: Support> Registre<S> {
             s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur: true, groupe, epoque: 1, empreinte: Some(e) });
             s.noter(Evenement { heure, action: Action::PremierCompte, auteur: id, cible: id, nombre: 1 });
             Ok(())
-        })
+        })?;
+        // Cette seconde écriture remplace l'emplacement neuf : l'autre abîmé, il
+        // permettrait sinon un nouveau premier compte.
+        self.tracer(Action::Ouvrir, id, id, heure, |_| Ok(()))?;
+        self.ouvrir_session(id, src)
+    }
+    /// Session d'un compte dont la preuve et la trace sont déjà faites.
+    fn ouvrir_session(&mut self, id: Id, src: &mut impl Sources) -> Resultat<Jeton> {
+        let epoque = self.etat.compte(id).ok_or(Refus::Interdit)?.epoque;
+        let jeton = src.alea();
+        self.sessions.push(Session { jeton, compte: id, epoque, verrouillee: false });
+        Ok(Jeton(jeton))
     }
 
     /// Même travail et même réponse que le compte existe ou non.
@@ -238,10 +250,7 @@ impl<S: Support> Registre<S> {
         let heure = src.heure();
         // Pas de session sans sa trace.
         self.tracer(Action::Ouvrir, id, id, heure, |_| Ok(()))?;
-        let epoque = self.etat.compte(id).ok_or(Refus::Interdit)?.epoque;
-        let jeton = src.alea();
-        self.sessions.push(Session { jeton, compte: id, epoque, verrouillee: false });
-        Ok(Jeton(jeton))
+        self.ouvrir_session(id, src)
     }
     /// Le verrou prend effet même si sa trace ne peut pas être écrite.
     pub fn verrouiller(&mut self, j: &Jeton, present: bool, src: &mut impl Sources) -> Resultat<()> {
@@ -356,12 +365,13 @@ impl<S: Support> Registre<S> {
         self.retoucher(action, auteur, id, src, |c| c.statut = statut)
     }
     /// Son propre mot de passe : l'ancien est redemandé, et toutes ses sessions
-    /// se ferment, celle-ci comprise.
-    pub fn changer_mot_de_passe(&mut self, j: &Jeton, ancien: &[u8], neuf: &[u8], src: &mut impl Sources) -> Resultat<()> {
+    /// se ferment. Celle qui a donné la preuve est remplacée par la session rendue.
+    pub fn changer_mot_de_passe(&mut self, j: &Jeton, ancien: &[u8], neuf: &[u8], src: &mut impl Sources) -> Resultat<Jeton> {
         let id = self.auteur(j)?.id;
         self.verifier(Some(id), ancien, src)?;
         let e = Empreinte::neuve(neuf, src.alea(), self.cout, &mut self.atelier)?;
-        self.retoucher(Action::MotDePasse, id, id, src, |c| c.empreinte = Some(e))
+        self.retoucher(Action::MotDePasse, id, id, src, |c| c.empreinte = Some(e))?;
+        self.ouvrir_session(id, src)
     }
     /// Mot de passe d'un autre, par un administrateur qui redonne le sien.
     pub fn imposer_mot_de_passe(&mut self, j: &Jeton, le_sien: &[u8], nom: &str, neuf: &[u8], src: &mut impl Sources) -> Resultat<()> {
