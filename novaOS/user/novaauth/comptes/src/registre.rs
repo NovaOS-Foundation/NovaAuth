@@ -8,6 +8,7 @@ use crate::{
     fido::{CLES_MAX, Canal, CleNeuve, Demandeur, Inscrite, Panne, Touche},
     magasin::{self, Support},
     mot_de_passe::{self, Atelier, Cout, Empreinte, Scelleur},
+    totp::{CodeJuste, Graine, Totp},
 };
 use alloc::{string::String, vec::Vec};
 use subtle::ConstantTimeEq;
@@ -48,10 +49,15 @@ pub struct Attente {
     domaine: Id,
     epoque: u64,
     cles: Vec<Inscrite>,
+    /// Codes à 6 chiffres. La clé maîtresse de la première preuve permet de les vérifier.
+    totp: Option<Totp>,
 }
 impl Attente {
     pub fn exige_cle(&self) -> bool {
         !self.cles.is_empty()
+    }
+    pub fn exige_code(&self) -> bool {
+        self.totp.is_some()
     }
     /// Une clé du compte, touchée maintenant.
     pub fn prouver(&self, canal: &mut impl Canal, src: &mut impl Sources) -> Result<Touche, Panne> {
@@ -65,12 +71,14 @@ impl Attente {
         Demandeur { domaine: self.domaine, compte: self.preuve.id, cles: &self.cles }
     }
 }
-/// Seconde preuve d'un compte qui a des clés de sécurité.
+/// Seconde preuve d'un compte qui en demande une.
 pub enum Seconde<'a> {
-    /// Aucune : le compte n'a pas de clé.
+    /// Aucune : le compte n'en demande pas.
     Aucune,
     Cle(&'a Touche),
-    /// Code de secours, à la place d'une clé perdue.
+    /// Code à 6 chiffres.
+    Totp(&'a CodeJuste),
+    /// Code de secours, à la place d'une clé ou d'un téléphone perdus.
     Code(&'a [u8]),
 }
 
@@ -115,6 +123,7 @@ pub enum Etape {
 fn a_inscrire(c: &Compte) -> Option<Methode> {
     c.exigee.filter(|m| match m {
         Methode::Yubikey => c.coffre.as_ref().is_none_or(|k| k.cles.is_empty()),
+        Methode::Totp => c.totp.is_none(),
     })
 }
 
@@ -149,6 +158,8 @@ struct Preuve {
 struct Essais {
     /// Zéro : noms inconnus, comptés ensemble.
     compte: Id,
+    /// Codes à 6 chiffres, comptés à part : un mot de passe juste ne remet pas ce compte à zéro.
+    codes: bool,
     manques: u32,
     a_noter: u32,
     libre: u64,
@@ -251,7 +262,7 @@ impl<S: Support> Registre<S> {
         self.changer(|s| {
             s.domaine = domaine;
             s.groupes.push(Groupe { id: groupe, nom: nom.into(), membres: Vec::new() });
-            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur: true, groupe, epoque: 1, empreinte: Some(e), provisoire: false, chiffre: false, duree: DUREE_DEFAUT, exigee, coffre: None, table: None });
+            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur: true, groupe, epoque: 1, empreinte: Some(e), provisoire: false, chiffre: false, duree: DUREE_DEFAUT, exigee, coffre: None, totp: None, table: None });
             s.noter(Evenement { heure, action: Action::PremierCompte, auteur: id, cible: id, nombre: 1 });
             Ok(())
         })?;
@@ -271,11 +282,14 @@ impl<S: Support> Registre<S> {
 
     /// Compteur d'essais du compte, ou l'attente encore due.
     fn admettre(&mut self, compte: Id, src: &mut impl Sources) -> Resultat<usize> {
+        self.admettre_essai(compte, false, src)
+    }
+    fn admettre_essai(&mut self, compte: Id, codes: bool, src: &mut impl Sources) -> Resultat<usize> {
         let maintenant = src.instant();
-        let i = match self.essais.iter().position(|e| e.compte == compte) {
+        let i = match self.essais.iter().position(|e| (e.compte, e.codes) == (compte, codes)) {
             Some(i) => i,
             None => {
-                self.essais.push(Essais { compte, manques: 0, a_noter: 0, libre: 0 });
+                self.essais.push(Essais { compte, codes, manques: 0, a_noter: 0, libre: 0 });
                 self.essais.len() - 1
             }
         };
@@ -329,20 +343,45 @@ impl<S: Support> Registre<S> {
     fn coffre(&self, id: Id) -> Option<&Coffre> {
         self.etat.compte(id)?.coffre.as_ref()
     }
+    /// Code à 6 chiffres donné après la première preuve. `suivant` : celui d'après, une fois
+    /// `HeureChangee` rendu.
+    pub fn verifier_totp(&mut self, a: &Attente, saisie: &[u8], suivant: Option<&[u8]>, src: &mut impl Sources) -> Resultat<CodeJuste> {
+        let i = self.admettre_essai(a.preuve.id, true, src)?;
+        // L'état du moment : un code accepté depuis ne ressert pas.
+        let t = self.etat.compte(a.preuve.id).and_then(|c| c.totp).ok_or(Refus::Interdit)?;
+        let maitre = a.preuve.maitre.as_ref().ok_or(Refus::Interdit)?;
+        match t.verifier(maitre, saisie, suivant, src) {
+            Ok(neuf) => {
+                (self.essais[i].manques, self.essais[i].libre) = (0, 0);
+                Ok(CodeJuste { compte: a.preuve.id, neuf })
+            }
+            Err(Refus::Echec) => Err(self.manquer(i, src)),
+            Err(e) => Err(e),
+        }
+    }
     fn attendre(&self, preuve: Preuve) -> Resultat<Attente> {
         let c = self.etat.compte(preuve.id).ok_or(Refus::Interdit)?;
         let cles = c.coffre.iter().flat_map(|k| &k.cles).map(|k| k.inscrite.clone()).collect();
-        Ok(Attente { preuve, domaine: self.etat.domaine, epoque: c.epoque, cles })
+        // Sans clé maîtresse, un administrateur a changé le mot de passe : rien ne s'ouvre avant
+        // l'ancien ou le code de secours.
+        let totp = c.totp.filter(|_| preuve.maitre.is_some());
+        Ok(Attente { preuve, domaine: self.etat.domaine, epoque: c.epoque, cles, totp })
     }
     /// Joint la seconde preuve à la première. Elle doit être d'un autre genre, et ouvrir
     /// vraiment sa part : une signature juste ne suffit pas.
     fn completer(&mut self, a: &Attente, seconde: Seconde, src: &mut impl Sources) -> Resultat<Preuve> {
         let mut p = a.preuve.clone();
         let c = self.etat.compte(p.id).filter(|c| c.statut == Statut::Actif && c.epoque == a.epoque).ok_or(Refus::Interdit)?;
-        let Some(k) = c.coffre.as_ref().filter(|k| !k.cles.is_empty()) else { return Ok(p) };
+        let Some(k) = c.coffre.as_ref().filter(|k| !k.cles.is_empty() || a.exige_code()) else { return Ok(p) };
         let lien = self.lien(p.id);
         match &seconde {
             Seconde::Cle(t) if t.compte == p.id => p.parts.cle = k.ouvrir_cle(t, lien),
+            Seconde::Totp(t) if t.compte == p.id && a.exige_code() && c.totp.is_some_and(|v| v.sel == t.neuf.sel && v.dernier < t.neuf.dernier) => {
+                let neuf = t.neuf;
+                // Gardé dès maintenant, écrit avec la prochaine trace.
+                self.etat.comptes.iter_mut().filter(|c| c.id == p.id).for_each(|c| c.totp = Some(neuf));
+                return Ok(p);
+            }
             Seconde::Code(saisie) if p.parts.code.is_none() => {
                 p.parts.code = k.ouvrir_code(saisie, lien);
                 p.code_use = p.parts.code.is_some();
@@ -503,7 +542,7 @@ impl<S: Support> Registre<S> {
         if let Some(code) = code {
             neuf.poser_code(&maitre, code, lien, src);
         }
-        self.retoucher_coffre(Action::CreerCoffre, id, src, |c| (c.coffre, c.chiffre) = (Some(neuf), chiffre))?;
+        self.retoucher_coffre(Action::CreerCoffre, id, src, |c| (c.coffre, c.chiffre, c.totp) = (Some(neuf), chiffre, None))?;
         let i = self.session(j)?;
         // Des clés de sécurité de l'ancien coffre, il ne reste rien.
         (self.sessions[i].maitre, self.sessions[i].parts, self.sessions[i].code_use) = (Some(maitre), Parts::default(), false);
@@ -673,7 +712,8 @@ impl<S: Support> Registre<S> {
         if let Some(code) = code {
             k.poser_code(&r.maitre, code, lien, src);
         }
-        self.retoucher_coffre(Action::AjouterCle, id, src, |c| c.coffre = Some(k))?;
+        // Une clé remplace les codes à 6 chiffres : elle prouve davantage.
+        self.retoucher_coffre(Action::AjouterCle, id, src, |c| (c.coffre, c.totp) = (Some(k), None))?;
         self.garder_parts(id, &r.maitre);
         Ok(())
     }
@@ -684,7 +724,7 @@ impl<S: Support> Registre<S> {
         let n = k.cles.iter().position(|k| k.nom == nom).ok_or(Refus::Absent)?;
         k.cles.remove(n);
         let derniere = k.cles.is_empty();
-        if derniere && self.etat.compte(id).is_some_and(|c| c.exigee.is_some()) {
+        if derniere && self.etat.compte(id).is_some_and(|c| c.exigee == Some(Methode::Yubikey)) {
             return Err(Refus::Exigee);
         }
         if (derniere || r.code_use) && code.is_none() {
@@ -707,7 +747,7 @@ impl<S: Support> Registre<S> {
         if !cles.iter().any(|n| n == nom) {
             return Err(Refus::Absent);
         }
-        if cles.len() == 1 && self.auteur(j)?.exigee.is_some() { Err(Refus::Exigee) } else { Ok(()) }
+        if cles.len() == 1 && self.auteur(j)?.exigee == Some(Methode::Yubikey) { Err(Refus::Exigee) } else { Ok(()) }
     }
     /// Exige une méthode d'un compte. Une session ouverte continue : c'est la suivante qui
     /// demande l'inscription.
@@ -736,18 +776,77 @@ impl<S: Support> Registre<S> {
         let parts = self.parts_gardees(id, maitre);
         self.sessions.iter_mut().filter(|s| s.compte == id).for_each(|s| s.parts = parts.clone());
     }
-    /// Retire toutes les clés d'un compte dont le titulaire les a perdues. Ses fichiers
-    /// chiffrés demandent toujours deux preuves : son mot de passe et son code de secours.
+    /// Retire les clés ou les codes d'un compte dont le titulaire les a perdus. S'il avait des
+    /// clés, ses fichiers chiffrés demandent toujours deux preuves : son mot de passe et son
+    /// code de secours.
     pub fn liberer_cles(&mut self, j: &Jeton, r: &Renouvellement, nom: &str, src: &mut impl Sources) -> Resultat<()> {
         let auteur = self.administrateur(j)?;
         if r.compte != auteur {
             return Err(Refus::Interdit);
         }
         let id = self.cible(nom)?;
-        if self.coffre(id).is_none_or(|k| k.cles.is_empty()) {
+        if self.coffre(id).is_none_or(|k| k.cles.is_empty()) && self.etat.compte(id).is_none_or(|c| c.totp.is_none()) {
             return Err(Refus::SansCle);
         }
-        self.retoucher(Action::LibererCles, auteur, id, src, |c| if let Some(k) = &mut c.coffre { k.cles.clear() })
+        self.retoucher(Action::LibererCles, auteur, id, src, |c| {
+            c.totp = None;
+            if let Some(k) = &mut c.coffre {
+                k.cles.clear()
+            }
+        })
+    }
+
+    // --- Codes à 6 chiffres ---------------------------------------------------------------
+
+    pub fn totp(&self, j: &Jeton) -> Resultat<bool> {
+        Ok(self.auteur(j)?.totp.is_some())
+    }
+    /// Secret neuf pour l'application du compte. Rien ne change avant `poser_totp`.
+    pub fn graine(&self, j: &Jeton, r: &Renouvellement, src: &mut impl Sources) -> Resultat<Graine> {
+        self.renouvelable(j, r)?;
+        Ok(Graine::neuve(&r.maitre, src))
+    }
+    /// Avec deux codes qui se suivent. Les clés de sécurité du compte, s'il en a, ne valent
+    /// plus rien. `code` est neuf et déjà noté s'il en avait, ou si l'ancien vient de servir :
+    /// `InscrireMethode` s'en passe.
+    #[allow(clippy::too_many_arguments)]
+    pub fn poser_totp(&mut self, j: &Jeton, a: &Attente, r: &Renouvellement, g: &Graine, codes: [&[u8]; 2], code: Option<&Code>, src: &mut impl Sources) -> Resultat<()> {
+        let (id, mut k) = self.renouvelable(j, r)?;
+        let lien = self.lien(id);
+        if (k.renforce() || r.code_use) && code.is_none() && self.etape(j)? == Etape::Prete {
+            return Err(Refus::Interdit);
+        }
+        let t = g.eprouver(codes[0], codes[1], src)?;
+        if k.renforce() {
+            k.simplifier();
+            k.poser_mot(&r.maitre, a.preuve.scelleur.as_ref().ok_or(Refus::Interdit)?, lien, src);
+        }
+        if let Some(code) = code {
+            k.poser_code(&r.maitre, code, lien, src);
+        }
+        self.retoucher_coffre(Action::PoserTotp, id, src, |c| (c.coffre, c.totp) = (Some(k), Some(t)))?;
+        self.garder_parts(id, &r.maitre);
+        Ok(())
+    }
+    /// Refus que `retirer_totp` rendrait de toute façon.
+    pub fn retrait_totp_possible(&self, j: &Jeton) -> Resultat<()> {
+        let c = self.auteur(j)?;
+        match c.totp {
+            None => Err(Refus::SansTotp),
+            Some(_) if c.exigee == Some(Methode::Totp) => Err(Refus::Exigee),
+            Some(_) => Ok(()),
+        }
+    }
+    /// Si le code de secours vient de servir, `code` est neuf et déjà noté.
+    pub fn retirer_totp(&mut self, j: &Jeton, r: &Renouvellement, code: Option<&Code>, src: &mut impl Sources) -> Resultat<()> {
+        self.retrait_totp_possible(j)?;
+        let (id, mut k) = self.renouvelable(j, r)?;
+        match code {
+            Some(code) => k.poser_code(&r.maitre, code, self.lien(id), src),
+            None if r.code_use => return Err(Refus::Interdit),
+            None => {}
+        }
+        self.retoucher_coffre(Action::RetirerTotp, id, src, |c| (c.coffre, c.totp) = (Some(k), None))
     }
 
     /// Minutes pendant lesquelles un programme autorisé n'a plus à redemander.
@@ -850,7 +949,7 @@ impl<S: Support> Registre<S> {
         let (id, groupe, heure) = (src.alea(), src.alea(), src.heure());
         self.tracer(Action::Creer, auteur, id, heure, |s| {
             s.groupes.push(Groupe { id: groupe, nom: nom.into(), membres: Vec::new() });
-            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur, groupe, epoque: 1, empreinte: Some(e), provisoire: true, chiffre: false, duree: DUREE_DEFAUT, exigee, coffre: None, table: None });
+            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur, groupe, epoque: 1, empreinte: Some(e), provisoire: true, chiffre: false, duree: DUREE_DEFAUT, exigee, coffre: None, totp: None, table: None });
             Ok(())
         })
     }
@@ -882,7 +981,7 @@ impl<S: Support> Registre<S> {
             let propre = core::mem::take(&mut c.groupe);
             (c.statut, c.administrateur, c.empreinte) = (Statut::Supprime, false, None);
             // Sans son coffre, ce qu'il a chiffré est illisible pour toujours.
-            (c.provisoire, c.chiffre, c.coffre) = (false, false, None);
+            (c.provisoire, c.chiffre, c.coffre, c.totp) = (false, false, None, None);
             (c.table, c.exigee) = (None, None);
             s.groupes.iter_mut().for_each(|g| g.membres.retain(|m| *m != id));
             // Son groupe principal part avec lui, sauf si quelqu'un s'en sert.

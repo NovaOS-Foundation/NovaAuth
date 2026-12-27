@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Contenu du registre et son codage : longueurs explicites, petit-boutiste,
 //! toute incohérence refusée à la lecture.
-use crate::{Id, Refus, Resultat, coffre::{CleGardee, Coffre, ENVELOPPES_MAX, Enveloppe, Sceau}, fido::{CLES_MAX, IDENTIFIANT_MAX, Inscrite}, mot_de_passe::{Cout, Empreinte}};
+use crate::{Id, Refus, Resultat, coffre::{CleGardee, Coffre, ENVELOPPES_MAX, Enveloppe, Sceau}, fido::{CLES_MAX, IDENTIFIANT_MAX, Inscrite}, mot_de_passe::{Cout, Empreinte}, totp::Totp};
 use alloc::{collections::VecDeque, string::String, vec::Vec};
 
 pub const NOM_MAX: usize = 32;
@@ -33,9 +33,11 @@ pub enum Statut {
 pub enum Methode {
     /// Clé de sécurité FIDO2.
     Yubikey = 1,
+    /// Codes à 6 chiffres d'une application.
+    Totp = 2,
 }
 impl Methode {
-    const TOUTES: [(Self, &str); 1] = [(Self::Yubikey, "yubikey")];
+    const TOUTES: [(Self, &str); 2] = [(Self::Yubikey, "yubikey"), (Self::Totp, "totp")];
     pub fn nom(self) -> &'static str {
         Self::TOUTES.iter().find(|m| m.0 == self).map_or("", |m| m.1)
     }
@@ -71,6 +73,8 @@ pub struct Compte {
     pub exigee: Option<Methode>,
     /// Absent jusqu'à la première connexion.
     pub(crate) coffre: Option<Coffre>,
+    /// Codes à 6 chiffres. Jamais avec une clé de sécurité, qui prouve davantage.
+    pub(crate) totp: Option<Totp>,
     /// Tâches planifiées, telles que tapées. Une table vide n'est pas une table absente.
     pub(crate) table: Option<Vec<u8>>,
 }
@@ -128,6 +132,9 @@ pub enum Action {
     /// Méthode de connexion exigée d'un compte, ou plus.
     ExigerMethode = 30,
     LeverMethode = 31,
+    /// Codes à 6 chiffres d'une application, ajoutés ou retirés.
+    PoserTotp = 32,
+    RetirerTotp = 33,
 }
 impl Action {
     fn lire(n: u8) -> Option<Self> {
@@ -135,7 +142,7 @@ impl Action {
         [PremierCompte, Creer, Supprimer, Suspendre, Reactiver, MotDePasse, CreerGroupe, SupprimerGroupe, AjouterMembre,
          RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer, CreerCoffre, RouvrirCoffre, OuvrirParCode, OuvrirSurprotege, ChoisirDuree, RenouvelerCode,
          PoserTable, SupprimerTable, LireTable, RefuserTable, AjouterCle, RetirerCle, LibererCles, OuvrirSansCle,
-         ExigerMethode, LeverMethode]
+         ExigerMethode, LeverMethode, PoserTotp, RetirerTotp]
             .into_iter().find(|a| *a as u8 == n)
     }
 }
@@ -301,6 +308,12 @@ impl Etat {
                 v.extend(k.inscrite.compteur.to_le_bytes());
                 ecrire_enveloppe(&mut v, &k.enveloppe);
             }
+            v.push(c.totp.is_some().into());
+            if let Some(t) = &c.totp {
+                v.extend(t.sel);
+                v.extend(t.ecart.to_le_bytes());
+                v.extend(t.dernier.to_le_bytes());
+            }
             v.push(c.table.is_some().into());
             if let Some(t) = &c.table {
                 ecrire_nombre(&mut v, t.len());
@@ -369,13 +382,18 @@ impl Etat {
                 return Err(Refus::Illisible);
             }
             let coffre = (!enveloppes.is_empty()).then_some(Coffre { enveloppes, cles });
+            let totp = if l.booleen()? {
+                Some(Totp { sel: l.fixe()?, ecart: l.fixe().map(i32::from_le_bytes)?, dernier: l.u64()? })
+            } else {
+                None
+            };
             let table = if l.booleen()? {
                 let n = l.nombre(TABLE_MAX)?;
                 Some(l.octets(n)?.to_vec())
             } else {
                 None
             };
-            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, exigee, coffre, table });
+            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, exigee, coffre, totp, table });
         }
         for _ in 0..l.nombre(GROUPES_MAX)? {
             let (id, nom) = (l.fixe()?, l.nom()?);
@@ -412,6 +430,7 @@ impl Etat {
                 && c.empreinte.is_some() == vivant
                 && c.empreinte.as_ref().is_none_or(|e| e.cout.admis())
                 && c.coffre.as_ref().is_none_or(|k| vivant && k.coherent())
+                && c.totp.as_ref().is_none_or(|t| t.coherent() && c.coffre.as_ref().is_some_and(|k| !k.renforce()))
                 && c.duree <= DUREE_MAX
                 && (!c.chiffre || c.coffre.is_some())
                 && (!c.provisoire && c.exigee.is_none() || vivant)
@@ -464,7 +483,7 @@ mod tests {
             s.comptes.push(Compte {
                 id: id(n), nom: nom(n), statut: Statut::Actif, administrateur: true, groupe: id(100 + n), epoque: 1,
                 empreinte: Some(Empreinte { cout, sel: [1; 16], valeur: [0; 32] }), provisoire: false, chiffre: true, duree: DUREE_MAX, exigee: Some(Methode::Yubikey),
-                coffre: Some(Coffre { enveloppes, cles }), table: Some(alloc::vec![b'a'; TABLES_MAX / UTILISATEURS_MAX]),
+                coffre: Some(Coffre { enveloppes, cles }), totp: None, table: Some(alloc::vec![b'a'; TABLES_MAX / UTILISATEURS_MAX]),
             });
             s.groupes.push(Groupe { id: id(100 + n), nom: nom(n), membres: (0..UTILISATEURS_MAX).filter(|m| *m != n).map(id).collect() });
         }

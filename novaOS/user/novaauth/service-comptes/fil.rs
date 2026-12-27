@@ -51,6 +51,10 @@ pub const CLE_ECHANGER: u32 = 16;
 pub const CLE_OCTETS: usize = 4096;
 /// Retirer la clé du branchement `adresse` verrouille l'écran. Zéro : plus aucune.
 pub const CLE_TENIR: u32 = 17;
+/// Montre à l'écran le QR code d'une adresse de `detail` octets, que seul le noyau dessine.
+/// Zéro : l'efface. Le noyau l'efface aussi quand l'écran se masque ou que la session finit.
+pub const QR: u32 = 18;
+pub const QR_MAX: usize = 256;
 pub const VISIBLE: u32 = 1 << 16;
 
 // --- Service de fichiers, avec sa propre clé de portail ---------------------------

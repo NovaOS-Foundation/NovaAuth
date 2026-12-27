@@ -24,7 +24,7 @@ mod tty;
 
 use alloc::{format, string::String, vec, vec::Vec};
 use novaos_comptes::{
-    Attente, Canal, Code, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Methode, Panne, Refus, Registre, Renouvellement, Resultat, Seconde, Sources, Statut,
+    Attente, Canal, Code, CodeJuste, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Methode, Panne, Refus, Registre, Renouvellement, Resultat, Seconde, Sources, Statut,
     Support, TABLE_MAX, Touche, nom_valide,
 };
 use runtime as rt;
@@ -148,6 +148,7 @@ enum Preuve {
     Aucune,
     /// Et le branchement de la clé touchée.
     Cle(Touche, u64),
+    Totp(CodeJuste),
     Code(Secret),
 }
 impl Preuve {
@@ -155,6 +156,7 @@ impl Preuve {
         match self {
             Self::Aucune => Seconde::Aucune,
             Self::Cle(t, _) => Seconde::Cle(t),
+            Self::Totp(c) => Seconde::Totp(c),
             Self::Code(c) => Seconde::Code(c),
         }
     }
@@ -201,6 +203,10 @@ impl From<Refus> for Non {
             Refus::SansTable => w::NO_TABLE,
             Refus::SansCle => w::NO_SECURITY_KEY,
             Refus::Exigee => w::REQUIRED,
+            Refus::SansTotp => w::NO_TOTP,
+            // Redemandé sur place ; ici, l'utilisateur a épuisé ses essais.
+            Refus::DejaServi | Refus::HeureChangee => w::FAILED,
+            Refus::SansHeure => w::NO_CLOCK,
         }, 0)
     }
 }
@@ -365,6 +371,9 @@ impl Service {
     }
     /// Fait toucher une clé du compte s'il en a. `secours` : Entrée permet le code à la place.
     fn seconde(&mut self, a: &Attente, secours: bool) -> Result<Preuve, Non> {
+        if a.exige_code() {
+            return self.code_du_telephone(a, secours);
+        }
         if !a.exige_cle() {
             return Ok(Preuve::Aucune);
         }
@@ -394,6 +403,64 @@ impl Service {
             }
         }
         Err(panne.map_or(Non(w::CANCELLED, 0), Non::from))
+    }
+    /// Code à 6 chiffres. S'il est juste mais loin de l'heure du PC, le suivant est demandé.
+    fn code_du_telephone(&mut self, a: &Attente, secours: bool) -> Result<Preuve, Non> {
+        let hw = self.hw;
+        let suite = if secours { ", ou Entrée si tu ne l'as plus (code de secours) :" } else { " :" };
+        let mut avant = "";
+        for _ in 0..ESSAIS_CLE {
+            let saisie = hw.demander(&format!("{avant}Code à 6 chiffres de ton application{suite}")).ok_or(Non(w::CANCELLED, 0))?;
+            if saisie.is_empty() {
+                if secours {
+                    return hw.saisir("Code de secours :").map(Preuve::Code).ok_or(Non(w::CANCELLED, 0));
+                }
+                continue;
+            }
+            let (r, src) = (self.registre.as_mut().unwrap(), &mut self.src);
+            let mut issue = r.verifier_totp(a, &saisie, None, src);
+            if matches!(issue, Err(Refus::HeureChangee)) {
+                let suivant = hw.demander("L'heure du PC a changé. Attends le code suivant de ton application, et donne-le :").ok_or(Non(w::CANCELLED, 0))?;
+                issue = r.verifier_totp(a, &saisie, Some(&suivant), src);
+            }
+            avant = match issue {
+                Ok(c) => return Ok(Preuve::Totp(c)),
+                Err(Refus::DejaServi) => "Code déjà servi, attends le suivant. ",
+                Err(Refus::Echec) => "Code refusé. ",
+                Err(e) => return Err(e.into()),
+            };
+        }
+        non(w::FAILED)
+    }
+    /// Montre un secret neuf à une application, puis attend deux codes qui se suivent.
+    fn inscrire_totp(&mut self, j: &Jeton, a: &Attente, r: &Renouvellement) -> Result<(), Non> {
+        let hw = self.hw;
+        let registre = self.registre.as_ref().unwrap();
+        let g = registre.graine(j, r, &mut self.src)?;
+        let maintenant = registre.etape(j)? == Etape::Prete;
+        let adresse = g.adresse(&registre.nom(j)?);
+        let secret = Zeroizing::new(format!("Scanne ce QR code, ou tape {}  Premier code affiché :", &**g.texte()));
+        let mut avant = if maintenant { "" } else { "Exigé par un administrateur. " };
+        hw.appel(fil::QR, adresse.len() as u32, adresse.as_ptr() as u64);
+        let issue = (|| {
+            let mut code = None;
+            for _ in 0..ESSAIS_CLE {
+                let question = Zeroizing::new(format!("{avant}{}", &**secret));
+                avant = "Codes refusés. ";
+                let un = hw.demander(&question).ok_or(Non(w::CANCELLED, 0))?;
+                let deux = hw.demander("Attends qu'il change, puis donne le code suivant :").ok_or(Non(w::CANCELLED, 0))?;
+                if maintenant && (a.exige_cle() || r.code_use()) && code.is_none() {
+                    code = Some(self.code()?);
+                }
+                match self.registre.as_mut().unwrap().poser_totp(j, a, r, &g, [&un, &deux], code.as_ref(), &mut self.src) {
+                    Err(Refus::Echec) => {}
+                    issue => return Ok(issue?),
+                }
+            }
+            non(w::FAILED)
+        })();
+        hw.appel(fil::QR, 0, 0);
+        issue
     }
     /// Toutes les preuves du compte, redemandées avant d'en changer une.
     fn confirmer(&mut self, j: &Jeton, quoi: &str) -> Result<(Attente, Renouvellement, u64), Non> {
@@ -515,6 +582,11 @@ impl Service {
                 Etape::InscrireMethode(Methode::Yubikey) => {
                     let (a, r) = self.registre.as_ref().unwrap().inscription_exigee(&j)?;
                     inscrite = self.inscrire(&j, Methode::Yubikey.nom(), &a, &r, 0)?;
+                    Ok(())
+                }
+                Etape::InscrireMethode(Methode::Totp) => {
+                    let (a, r) = self.registre.as_ref().unwrap().inscription_exigee(&j)?;
+                    self.inscrire_totp(&j, &a, &r)?;
                     Ok(())
                 }
                 Etape::PoserCode => {
@@ -654,7 +726,7 @@ impl Service {
             (n, reste) = (n + 1, suite);
         }
         let attendus = match op {
-            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY | w::KEYS => 0..=0,
+            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY | w::KEYS | w::TOTP | w::TOTP_ADD | w::TOTP_REMOVE => 0..=0,
             w::PASSWORD | w::DURATION => 0..=1,
             w::ADD => 1..=3,
             w::JOIN | w::LEAVE | w::REQUIRE => 2..=2,
@@ -673,7 +745,7 @@ impl Service {
             return non(if self.illisible && presente { w::UNREADABLE } else { w::NO_KEY });
         }
         // Voir qui l'on est, verrouiller et partir restent possibles sans la clé.
-        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE | w::KEYS) {
+        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE | w::KEYS | w::TOTP) {
             return non(w::NO_KEY);
         }
         let (hw, src) = (self.hw, &mut self.src);
@@ -760,12 +832,25 @@ impl Service {
                 let cles = r.cles(&j)?;
                 return Ok((cles.len() as u32, cles.iter().flat_map(|n| [n.as_bytes(), b"\n"]).flatten().copied().collect()));
             }
+            w::TOTP => return Ok((r.totp(&j)?.into(), Vec::new())),
+            w::TOTP_ADD => {
+                let (a, preuve, _) = self.confirmer(&j, "Codes à 6 chiffres")?;
+                self.inscrire_totp(&j, &a, &preuve)?;
+                // Les clés de sécurité de ce compte ne valent plus rien.
+                self.tenir(0);
+            }
+            w::TOTP_REMOVE => {
+                r.retrait_totp_possible(&j)?;
+                let (_, preuve, _) = self.confirmer(&j, "Ne plus demander de code à 6 chiffres")?;
+                let code = if preuve.code_use() { Some(self.code()?) } else { None };
+                self.registre.as_mut().unwrap().retirer_totp(&j, &preuve, code.as_ref(), &mut self.src)?;
+            }
             w::KEY_ADD => self.ajouter_cle(&j, nom)?,
             w::KEY_REMOVE => self.retirer_cle(&j, nom)?,
             w::KEY_FREE => {
                 r.etat(&j)?;
                 r.consulter(&j, nom)?;
-                let (_, preuve, _) = self.confirmer(&j, &format!("Retirer les clés de {nom}"))?;
+                let (_, preuve, _) = self.confirmer(&j, &format!("Retirer les clés et les codes de {nom}"))?;
                 self.registre.as_mut().unwrap().liberer_cles(&j, &preuve, nom, &mut self.src)?;
             }
             w::REQUIRE => match methode(second)? {
@@ -797,8 +882,8 @@ impl Service {
         Ok(RIEN)
     }
 
-    /// Écran masqué : n'en sort qu'avec le mot de passe du compte `nom`, et sa clé de sécurité
-    /// s'il en a une. Elle n'est cherchée qu'après un mot de passe juste.
+    /// Écran masqué : n'en sort qu'avec le mot de passe du compte `nom`, et sa seconde
+    /// preuve s'il en a une. Elle n'est demandée qu'après un mot de passe juste.
     fn verrou(&mut self, nom: &str) {
         let hw = self.hw;
         let presente = self.presente();
@@ -827,7 +912,7 @@ impl Service {
                 Err(e) => Err(e),
                 Ok(a) => {
                     let Ok(p) = self.seconde(&a, false) else {
-                        avant = "Clé de sécurité non prouvée. ".into();
+                        avant = "Seconde preuve non donnée. ".into();
                         continue;
                     };
                     let presente = self.presente();
