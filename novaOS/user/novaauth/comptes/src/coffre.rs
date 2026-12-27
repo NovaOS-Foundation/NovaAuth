@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! Coffre d'un compte : une clé maîtresse tirée au hasard, gardée seulement sous
-//! enveloppes. Chaque enveloppe s'ouvre avec un moyen différent : le mot de passe, ou
-//! le code de secours. D'autres moyens (clé FIDO2, carte PIV) seront d'autres sceaux
-//! sur la même clé maîtresse, sans toucher aux fichiers.
+//! enveloppes. Chaque enveloppe s'ouvre avec un moyen différent : le mot de passe, le code
+//! de secours, ou une clé de sécurité. Dès qu'un compte a une clé, il faut deux moyens sur
+//! les trois. En changer ne touche pas aux fichiers.
 //!
 //! Un administrateur peut retirer un coffre, jamais l'ouvrir.
-use crate::{Id, Refus, Resultat, Sources, mot_de_passe::{Cout, Scelleur}};
+use crate::{
+    Id, Refus, Resultat, Sources,
+    etat::nom_valide,
+    fido::{CLES_MAX, CleNeuve, IDENTIFIANT_MAX, Inscrite, Touche, publique_valide},
+    mot_de_passe::{Cout, Scelleur},
+};
 use alloc::{string::String, vec::Vec};
 use chacha20poly1305::{AeadInPlace, KeyInit, XChaCha20Poly1305};
 use hkdf::Hkdf;
@@ -13,7 +18,7 @@ use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, Zeroizing};
 
 pub(crate) type Cle = Zeroizing<[u8; 32]>;
-pub(crate) const ENVELOPPES_MAX: usize = 4;
+pub(crate) const ENVELOPPES_MAX: usize = 5;
 
 /// Une sous-clé par usage. `sel` et `usage` ne sont pas secrets.
 pub(crate) fn deriver(cle: &[u8], sel: &[u8], usage: &[u8]) -> Cle {
@@ -22,11 +27,26 @@ pub(crate) fn deriver(cle: &[u8], sel: &[u8], usage: &[u8]) -> Cle {
     c
 }
 
+/// Les trois preuves d'un compte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Moyen {
+    Mot,
+    Code,
+    Cle,
+}
+use Moyen::{Cle as ParCle, Code as ParCode, Mot as ParMot};
+/// Deux preuves distinctes quelconques ouvrent un coffre renforcé.
+pub(crate) const PAIRES: [(Moyen, Moyen); 3] = [(ParMot, ParCle), (ParMot, ParCode), (ParCle, ParCode)];
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Sceau {
     /// Réglages du calcul : ils peuvent être ceux d'un mot de passe remplacé depuis.
     Mot { cout: Cout, sel: [u8; 16] },
     Code,
+    /// Rang dans `PAIRES`. Leur présence dit que le coffre est renforcé.
+    Paire(u8),
+    /// Secret d'une clé de sécurité.
+    Cle,
 }
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Enveloppe {
@@ -35,64 +55,177 @@ pub(crate) struct Enveloppe {
     pub marque: [u8; 16],
     pub cle: [u8; 32],
 }
-/// Lie une enveloppe à son compte et à son moyen : elle ne s'ouvre nulle part ailleurs.
-fn contexte(domaine: Id, compte: Id, sceau: &Sceau) -> [u8; 33] {
+/// Domaine et compte.
+pub(crate) type Lien = (Id, Id);
+/// Lie une enveloppe à son compte, à son moyen et à ce qu'elle porte (`part`, ou la clé
+/// maîtresse) : elle ne s'ouvre nulle part ailleurs.
+fn contexte(lien: Lien, sceau: &Sceau, part: bool) -> [u8; 33] {
     let mut b = [0; 33];
-    b[..16].copy_from_slice(&domaine);
-    b[16..32].copy_from_slice(&compte);
-    b[32] = match sceau {
+    b[..16].copy_from_slice(&lien.0);
+    b[16..32].copy_from_slice(&lien.1);
+    b[32] = u8::from(part) << 7 | match sceau {
         Sceau::Mot { .. } => 1,
         Sceau::Code => 2,
+        Sceau::Cle => 3,
+        // Deux au plus, exigé par `coherent`.
+        Sceau::Paire(n) => 4 + (n & 3),
     };
     b
 }
 impl Enveloppe {
-    pub fn fermer(maitre: &Cle, avec: &Cle, sceau: Sceau, domaine: Id, compte: Id, src: &mut impl Sources) -> Self {
+    pub fn fermer(contenu: &Cle, avec: &Cle, sceau: Sceau, part: bool, lien: Lien, src: &mut impl Sources) -> Self {
         let mut nonce = [0; 24];
         nonce[..16].copy_from_slice(&src.alea());
         nonce[16..].copy_from_slice(&src.alea()[..8]);
-        let mut cle = **maitre;
+        let mut cle = **contenu;
         let marque = XChaCha20Poly1305::new((&**avec).into())
-            .encrypt_in_place_detached((&nonce).into(), &contexte(domaine, compte, &sceau), &mut cle).expect("32 octets").into();
+            .encrypt_in_place_detached((&nonce).into(), &contexte(lien, &sceau, part), &mut cle).expect("32 octets").into();
         Self { sceau, nonce, marque, cle }
     }
-    pub fn ouvrir(&self, avec: &Cle, domaine: Id, compte: Id) -> Option<Cle> {
+    pub fn ouvrir(&self, avec: &Cle, part: bool, lien: Lien) -> Option<Cle> {
         let mut cle = Zeroizing::new(self.cle);
         XChaCha20Poly1305::new((&**avec).into())
-            .decrypt_in_place_detached((&self.nonce).into(), &contexte(domaine, compte, &self.sceau), &mut *cle, (&self.marque).into()).ok()?;
+            .decrypt_in_place_detached((&self.nonce).into(), &contexte(lien, &self.sceau, part), &mut *cle, (&self.marque).into()).ok()?;
         Some(cle)
     }
 }
 
+/// Ce que les preuves données ont ouvert, chacune pour elle-même.
+#[derive(Clone, Default)]
+pub(crate) struct Parts {
+    pub mot: Option<Cle>,
+    pub code: Option<Cle>,
+    pub cle: Option<Cle>,
+}
+impl Parts {
+    fn de(&self, m: Moyen) -> Option<&Cle> {
+        match m {
+            ParMot => self.mot.as_ref(),
+            ParCode => self.code.as_ref(),
+            ParCle => self.cle.as_ref(),
+        }
+    }
+}
+/// Part d'un moyen dans un coffre renforcé. Seule, elle n'apprend rien de la clé maîtresse.
+pub(crate) fn part(maitre: &Cle, m: Moyen) -> Cle {
+    deriver(&**maitre, &[], match m {
+        ParMot => b"part du mot de passe",
+        ParCode => b"part du code de secours",
+        ParCle => b"part des cles de securite",
+    })
+}
+fn reunir(a: &Cle, b: &Cle) -> Cle {
+    let mut k = Zeroizing::new([0; 64]);
+    k[..32].copy_from_slice(&**a);
+    k[32..].copy_from_slice(&**b);
+    deriver(&*k, &[], b"deux preuves")
+}
+
+/// Clé de sécurité du compte. Son enveloppe porte la part commune à toutes ses clés.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct CleGardee {
+    pub nom: String,
+    pub inscrite: Inscrite,
+    pub enveloppe: Enveloppe,
+}
+
+/// Sans clé de sécurité, le mot de passe ou le code ouvre la clé maîtresse. Avec, le coffre
+/// est renforcé : chacun n'ouvre plus qu'une part, et il en faut deux.
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub(crate) struct Coffre {
     pub enveloppes: Vec<Enveloppe>,
+    pub cles: Vec<CleGardee>,
 }
 impl Coffre {
+    pub fn renforce(&self) -> bool {
+        self.enveloppes.iter().any(|e| matches!(e.sceau, Sceau::Paire(_)))
+    }
+    fn contenu(&self, maitre: &Cle, m: Moyen) -> Cle {
+        if self.renforce() { part(maitre, m) } else { maitre.clone() }
+    }
     /// Remplace l'enveloppe du même genre.
-    pub fn poser(&mut self, e: Enveloppe) {
-        self.enveloppes.retain(|v| core::mem::discriminant(&v.sceau) != core::mem::discriminant(&e.sceau));
+    fn poser(&mut self, e: Enveloppe) {
+        self.enveloppes.retain(|v| match (v.sceau, e.sceau) {
+            (Sceau::Paire(a), Sceau::Paire(b)) => a != b,
+            (a, b) => core::mem::discriminant(&a) != core::mem::discriminant(&b),
+        });
         self.enveloppes.push(e);
+    }
+    pub fn poser_mot(&mut self, maitre: &Cle, s: &Scelleur, lien: Lien, src: &mut impl Sources) {
+        let sceau = Sceau::Mot { cout: s.cout, sel: s.sel };
+        self.poser(Enveloppe::fermer(&self.contenu(maitre, ParMot), &s.cle, sceau, self.renforce(), lien, src));
+    }
+    pub fn poser_code(&mut self, maitre: &Cle, code: &Code, lien: Lien, src: &mut impl Sources) {
+        self.poser(Enveloppe::fermer(&self.contenu(maitre, ParCode), &code.cle(), Sceau::Code, self.renforce(), lien, src));
+    }
+    pub fn oublier_code(&mut self) {
+        self.enveloppes.retain(|e| e.sceau != Sceau::Code);
+    }
+    /// Ajoute une clé. La première renforce le coffre : les anciennes enveloppes, qui
+    /// ouvraient tout, disparaissent. Mot de passe et code sont à poser de nouveau.
+    pub fn ajouter(&mut self, maitre: &Cle, nom: &str, neuve: CleNeuve, lien: Lien, src: &mut impl Sources) {
+        if !self.renforce() {
+            self.enveloppes.clear();
+            for (n, (a, b)) in PAIRES.into_iter().enumerate() {
+                self.poser(Enveloppe::fermer(maitre, &reunir(&part(maitre, a), &part(maitre, b)), Sceau::Paire(n as u8), false, lien, src));
+            }
+        }
+        let enveloppe = Enveloppe::fermer(&part(maitre, ParCle), &sceller_cle(&neuve.secret), Sceau::Cle, true, lien, src);
+        self.cles.push(CleGardee { nom: nom.into(), inscrite: neuve.inscrite, enveloppe });
+    }
+    /// Plus de clé : le coffre redevient simple. Mot de passe et code sont à poser de nouveau.
+    pub fn simplifier(&mut self) {
+        self.cles.clear();
+        self.enveloppes.clear();
     }
     pub fn mot(&self) -> Option<(&Enveloppe, Cout, [u8; 16])> {
         self.enveloppes.iter().find_map(|e| match e.sceau {
             Sceau::Mot { cout, sel } => Some((e, cout, sel)),
-            Sceau::Code => None,
+            _ => None,
         })
     }
     pub fn code(&self) -> Option<&Enveloppe> {
         self.enveloppes.iter().find(|e| e.sceau == Sceau::Code)
     }
     pub fn coherent(&self) -> bool {
+        let paires = self.enveloppes.iter().filter(|e| matches!(e.sceau, Sceau::Paire(_))).count();
+        let genre = |e: &Enveloppe| contexte(Lien::default(), &e.sceau, false)[32];
         (1..=ENVELOPPES_MAX).contains(&self.enveloppes.len())
             && self.mot().is_none_or(|(_, c, _)| c.admis())
-            && self.enveloppes.iter().enumerate().all(|(i, e)| {
-                self.enveloppes[..i].iter().all(|a| core::mem::discriminant(&a.sceau) != core::mem::discriminant(&e.sceau))
+            && matches!(paires, 0 | 3) && (self.cles.is_empty() || paires == 3)
+            && self.enveloppes.iter().enumerate().all(|(i, e)| e.sceau != Sceau::Cle && !matches!(e.sceau, Sceau::Paire(3..)) && self.enveloppes[..i].iter().all(|a| genre(a) != genre(e)))
+            && self.cles.len() <= CLES_MAX
+            && self.cles.iter().enumerate().all(|(i, k)| {
+                nom_valide(&k.nom) && k.enveloppe.sceau == Sceau::Cle && (1..=IDENTIFIANT_MAX).contains(&k.inscrite.identifiant.len())
+                    && publique_valide(&k.inscrite.publique)
+                    && self.cles[..i].iter().all(|a| a.nom != k.nom && a.inscrite.identifiant != k.inscrite.identifiant)
             })
     }
-    pub fn ouvrir_mot(&self, s: &Scelleur, domaine: Id, compte: Id) -> Option<Cle> {
-        self.mot().filter(|(_, cout, sel)| (*cout, *sel) == (s.cout, s.sel)).and_then(|(e, ..)| e.ouvrir(&s.cle, domaine, compte))
+    /// Ce qu'ouvre un mot de passe : une part, ou tout dans un coffre simple.
+    pub fn ouvrir_mot(&self, s: &Scelleur, lien: Lien) -> Option<Cle> {
+        self.mot().filter(|(_, cout, sel)| (*cout, *sel) == (s.cout, s.sel)).and_then(|(e, ..)| e.ouvrir(&s.cle, self.renforce(), lien))
     }
+    pub fn ouvrir_code(&self, saisie: &[u8], lien: Lien) -> Option<Cle> {
+        self.code()?.ouvrir(&Code::lire(saisie)?.cle(), self.renforce(), lien)
+    }
+    pub fn ouvrir_cle(&self, t: &Touche, lien: Lien) -> Option<Cle> {
+        let k = self.cles.iter().find(|k| k.inscrite.identifiant == t.identifiant)?;
+        k.enveloppe.ouvrir(&sceller_cle(&t.secret), true, lien)
+    }
+    /// La clé maîtresse, si les preuves données suffisent.
+    pub fn maitre(&self, parts: &Parts, lien: Lien) -> Option<Cle> {
+        if !self.renforce() {
+            return parts.mot.clone().or_else(|| parts.code.clone());
+        }
+        self.enveloppes.iter().find_map(|e| {
+            let Sceau::Paire(n) = e.sceau else { return None };
+            let (a, b) = *PAIRES.get(usize::from(n))?;
+            e.ouvrir(&reunir(parts.de(a)?, parts.de(b)?), false, lien)
+        })
+    }
+}
+fn sceller_cle(secret: &Cle) -> Cle {
+    deriver(&**secret, &[], b"enveloppe de la cle de securite")
 }
 
 /// Ce que le service de fichiers reçoit pour une session : jamais la clé maîtresse.
@@ -223,11 +356,13 @@ mod tests {
     fn enveloppe_liee_a_son_compte() {
         let mut s = Fixe(1);
         let (m, k) = (maitre_neuf(&mut s), maitre_neuf(&mut s));
-        let e = Enveloppe::fermer(&m, &k, Sceau::Code, [1; 16], [2; 16], &mut s);
-        assert_eq!(e.ouvrir(&k, [1; 16], [2; 16]), Some(m.clone()));
-        assert!(e.ouvrir(&k, [1; 16], [3; 16]).is_none() && e.ouvrir(&k, [3; 16], [2; 16]).is_none() && e.ouvrir(&m, [1; 16], [2; 16]).is_none());
+        let ici = ([1; 16], [2; 16]);
+        let e = Enveloppe::fermer(&m, &k, Sceau::Code, false, ici, &mut s);
+        assert_eq!(e.ouvrir(&k, false, ici), Some(m.clone()));
+        assert!(e.ouvrir(&k, false, ([1; 16], [3; 16])).is_none() && e.ouvrir(&k, false, ([3; 16], [2; 16])).is_none() && e.ouvrir(&m, false, ici).is_none());
+        assert!(e.ouvrir(&k, true, ici).is_none(), "une part n'est pas la clé maîtresse");
         let autre = Enveloppe { sceau: Sceau::Mot { cout: Cout::ORDINAIRE, sel: [1; 16] }, ..e };
-        assert!(autre.ouvrir(&k, [1; 16], [2; 16]).is_none());
+        assert!(autre.ouvrir(&k, false, ici).is_none());
         let c = Cles::de(&m);
         assert!(*c.fichiers != *m && *surprotegee(&m, 1) != *surprotegee(&m, 2) && *surprotegee(&m, 1) != *c.fichiers);
     }

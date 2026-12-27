@@ -11,17 +11,20 @@
 #![no_std]
 extern crate alloc;
 
+mod cbor;
 mod coffre;
 mod etat;
+mod fido;
 mod magasin;
 mod mot_de_passe;
 mod registre;
 
 pub use coffre::{Cles, Code};
-pub use etat::{nom_valide, Action, Compte, Etat, Evenement, Groupe, Statut, DUREE_DEFAUT, DUREE_MAX, EVENEMENTS_MAX, GROUPES_MAX, NOM_MAX, TABLE_MAX, TABLES_MAX, UTILISATEURS_MAX};
+pub use fido::{Canal, CleNeuve, Panne, Touche, CLES_MAX};
+pub use etat::{CLES_TOTAL, nom_valide, Action, Compte, Etat, Evenement, Groupe, Methode, Statut, DUREE_DEFAUT, DUREE_MAX, EVENEMENTS_MAX, GROUPES_MAX, NOM_MAX, TABLE_MAX, TABLES_MAX, UTILISATEURS_MAX};
 pub use magasin::{image_vierge, lire, Lu, Support, EMPLACEMENT};
 pub use mot_de_passe::{Cout, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN};
-pub use registre::{Etape, Identite, Jeton, Planifie, Registre, Renouvellement, Sources, SESSIONS_MAX};
+pub use registre::{Attente, Etape, Identite, Jeton, Planifie, Registre, Renouvellement, Seconde, Sources, SESSIONS_MAX};
 
 pub type Id = [u8; 16];
 
@@ -42,6 +45,10 @@ pub enum Refus {
     Plein,
     /// Ce compte n'a pas de table crontab.
     SansTable,
+    /// Ce compte n'a pas de clé de sécurité.
+    SansCle,
+    /// Un administrateur exige cette méthode : elle ne se retire pas.
+    Exigee,
     Memoire,
     /// Le support n'a jamais été préparé pour des comptes.
     NonPrepare,
