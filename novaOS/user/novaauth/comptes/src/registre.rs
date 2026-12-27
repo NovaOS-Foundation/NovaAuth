@@ -290,6 +290,11 @@ impl<S: Support> Registre<S> {
     pub fn qui(&self, j: &Jeton) -> Resultat<Identite> {
         self.auteur(j).map(|c| self.identite(c))
     }
+    /// Groupes du compte de cette session, principal en premier.
+    pub fn groupes_de_session(&self, j: &Jeton) -> Resultat<Vec<(Id, String)>> {
+        let c = self.auteur(j)?;
+        Ok(self.etat.groupes_de(c.id).map(|g| (g.id, g.nom.clone())).collect())
+    }
     /// Un autre compte n'est visible que d'un administrateur.
     pub fn consulter(&self, j: &Jeton, nom: &str) -> Resultat<Identite> {
         let c = self.auteur(j)?;

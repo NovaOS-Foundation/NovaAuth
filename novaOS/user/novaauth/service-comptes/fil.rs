@@ -14,7 +14,7 @@ pub const REPONDRE: u32 = 2;
 pub const SAISIR: u32 = 3;
 /// `detail` = 1 : masque l'écran et retire le clavier à la session. 0 : les rend.
 pub const VERROU: u32 = 4;
-/// Nom du compte connecté, de `detail` octets. Zéro : plus personne.
+/// Identité du compte connecté, de `detail` octets (`IDENTITE`). Zéro : plus personne.
 pub const SESSION: u32 = 5;
 /// Numéro d'ouverture de la clé des comptes, zéro si elle est absente.
 pub const OUVERTURE: u32 = 6;
@@ -33,6 +33,14 @@ pub const DE_SESSION: u32 = 0;
 pub const DE_FIN: u32 = 1;
 /// Écran verrouillé par le noyau. La demande est le nom du compte à prouver.
 pub const DE_VERROU: u32 = 2;
+
+/// Identité : un octet pour l'administrateur, un pour le nombre de groupes, six à zéro,
+/// l'identifiant du compte et son nom complété de zéros, puis chaque groupe de même,
+/// principal en premier. Le noyau la remet telle quelle au service de fichiers.
+pub const IDENTITE: usize = 8 + PERSONNE;
+/// Identifiant de 16 octets et nom de 32.
+pub const PERSONNE: usize = 48;
+pub const GROUPES_MAX: usize = 64;
 
 pub const PAGE: usize = 4096;
 /// Même valeur que `ACCOUNT_BYTES` de l'ABI publique.
