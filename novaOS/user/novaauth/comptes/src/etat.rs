@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 //! Contenu du registre et son codage : longueurs explicites, petit-boutiste,
 //! toute incohérence refusée à la lecture.
-use crate::{Id, Refus, Resultat, mot_de_passe::{Cout, Empreinte}};
+use crate::{Id, Refus, Resultat, coffre::{Coffre, ENVELOPPES_MAX, Enveloppe, Sceau}, mot_de_passe::{Cout, Empreinte}};
 use alloc::{collections::VecDeque, string::String, vec::Vec};
 
 pub const NOM_MAX: usize = 32;
 /// Suppressions comprises : l'identifiant d'un compte supprimé n'est jamais repris.
 pub const UTILISATEURS_MAX: usize = 64;
 pub const GROUPES_MAX: usize = 64;
+pub const DUREE_DEFAUT: u8 = 15;
+pub const DUREE_MAX: u8 = 60;
 /// Au-delà, le plus ancien évènement est retiré ; `premier` dit combien l'ont été.
 pub const EVENEMENTS_MAX: usize = 256;
 
@@ -32,6 +34,15 @@ pub struct Compte {
     /// ouvertes avant ne valent plus rien.
     pub epoque: u64,
     pub(crate) empreinte: Option<Empreinte>,
+    /// Mot de passe choisi par un administrateur : il ne sert qu'à en choisir un autre.
+    pub provisoire: bool,
+    /// Choix du compte, fait avec son coffre : son dossier personnel est chiffré.
+    pub chiffre: bool,
+    /// Minutes pendant lesquelles un programme autorisé sur une donnée surprotégée n'a plus à
+    /// redemander. Zéro : à chaque lancement.
+    pub duree: u8,
+    /// Absent jusqu'à la première connexion.
+    pub(crate) coffre: Option<Coffre>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -61,12 +72,22 @@ pub enum Action {
     Verrouiller = 13,
     Deverrouiller = 14,
     Fermer = 15,
+    /// Coffre créé, ou refait après un abandon.
+    CreerCoffre = 16,
+    /// Coffre rouvert avec un ancien mot de passe ou le code de secours.
+    RouvrirCoffre = 17,
+    /// Connexion avec le code de secours.
+    OuvrirParCode = 18,
+    /// Accès donné pour la session à une donnée surprotégée.
+    OuvrirSurprotege = 19,
+    ChoisirDuree = 20,
+    RenouvelerCode = 21,
 }
 impl Action {
     fn lire(n: u8) -> Option<Self> {
         use Action::*;
         [PremierCompte, Creer, Supprimer, Suspendre, Reactiver, MotDePasse, CreerGroupe, SupprimerGroupe, AjouterMembre,
-         RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer]
+         RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer, CreerCoffre, RouvrirCoffre, OuvrirParCode, OuvrirSurprotege, ChoisirDuree, RenouvelerCode]
             .into_iter().find(|a| *a as u8 == n)
     }
 }
@@ -117,6 +138,9 @@ impl Lecture<'_> {
     fn u64(&mut self) -> Resultat<u64> {
         self.fixe().map(u64::from_le_bytes)
     }
+    fn cout(&mut self) -> Resultat<Cout> {
+        Ok(Cout { memoire_kio: self.u32()?, passes: self.u32()?, voies: self.u32()? })
+    }
     fn nombre(&mut self, max: usize) -> Resultat<usize> {
         let n = u16::from_le_bytes(self.fixe()?).into();
         if n > max { Err(Refus::Illisible) } else { Ok(n) }
@@ -131,6 +155,9 @@ impl Lecture<'_> {
 }
 fn ecrire_nombre(v: &mut Vec<u8>, n: usize) {
     v.extend(u16::try_from(n).expect("borné par les maxima").to_le_bytes());
+}
+fn ecrire_cout(v: &mut Vec<u8>, c: Cout) {
+    [c.memoire_kio, c.passes, c.voies].iter().for_each(|n| v.extend(n.to_le_bytes()));
 }
 fn ecrire_nom(v: &mut Vec<u8>, s: &str) {
     v.push(s.len() as u8);
@@ -178,11 +205,25 @@ impl Etat {
             v.extend(c.epoque.to_le_bytes());
             v.push(c.empreinte.is_some().into());
             if let Some(e) = &c.empreinte {
-                for n in [e.cout.memoire_kio, e.cout.passes, e.cout.voies] {
-                    v.extend(n.to_le_bytes());
-                }
+                ecrire_cout(&mut v, e.cout);
                 v.extend(e.sel);
                 v.extend(e.valeur);
+            }
+            v.extend([u8::from(c.provisoire), u8::from(c.chiffre), c.duree]);
+            let enveloppes = c.coffre.as_ref().map_or(&[][..], |c| &c.enveloppes);
+            ecrire_nombre(&mut v, enveloppes.len());
+            for e in enveloppes {
+                match e.sceau {
+                    Sceau::Mot { cout, sel } => {
+                        v.push(1);
+                        ecrire_cout(&mut v, cout);
+                        v.extend(sel);
+                    }
+                    Sceau::Code => v.push(2),
+                }
+                v.extend(e.nonce);
+                v.extend(e.marque);
+                v.extend(e.cle);
             }
         }
         ecrire_nombre(&mut v, self.groupes.len());
@@ -218,12 +259,21 @@ impl Etat {
             let administrateur = l.booleen()?;
             let (groupe, epoque) = (l.fixe()?, l.u64()?);
             let empreinte = if l.booleen()? {
-                let cout = Cout { memoire_kio: l.u32()?, passes: l.u32()?, voies: l.u32()? };
-                Some(Empreinte { cout, sel: l.fixe()?, valeur: l.fixe()? })
+                Some(Empreinte { cout: l.cout()?, sel: l.fixe()?, valeur: l.fixe()? })
             } else {
                 None
             };
-            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte });
+            let (provisoire, chiffre, duree) = (l.booleen()?, l.booleen()?, l.octet()?);
+            let enveloppes = (0..l.nombre(ENVELOPPES_MAX)?).map(|_| {
+                let sceau = match l.octet()? {
+                    1 => Sceau::Mot { cout: l.cout()?, sel: l.fixe()? },
+                    2 => Sceau::Code,
+                    _ => return Err(Refus::Illisible),
+                };
+                Ok(Enveloppe { sceau, nonce: l.fixe()?, marque: l.fixe()?, cle: l.fixe()? })
+            }).collect::<Resultat<Vec<_>>>()?;
+            let coffre = (!enveloppes.is_empty()).then_some(Coffre { enveloppes });
+            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, coffre });
         }
         for _ in 0..l.nombre(GROUPES_MAX)? {
             let (id, nom) = (l.fixe()?, l.nom()?);
@@ -259,6 +309,10 @@ impl Etat {
                 && self.comptes[..i].iter().all(|a| a.id != c.id && !(vivant && a.statut != Statut::Supprime && a.nom == c.nom))
                 && c.empreinte.is_some() == vivant
                 && c.empreinte.as_ref().is_none_or(|e| e.cout.admis())
+                && c.coffre.as_ref().is_none_or(|k| vivant && k.coherent())
+                && c.duree <= DUREE_MAX
+                && (!c.chiffre || c.coffre.is_some())
+                && (!c.provisoire || vivant)
                 && (vivant && self.groupe(c.groupe).is_some() || !vivant && c.groupe == [0; 16] && !c.administrateur)
         });
         let groupes = self.groupes.iter().enumerate().all(|(i, g)| {

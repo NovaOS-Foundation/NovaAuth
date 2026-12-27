@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 
 /// Octets d'un emplacement, multiple de 4096.
 pub const EMPLACEMENT: usize = 128 * 1024;
-const MAGIE: &[u8; 8] = b"NVCPT001";
+const MAGIE: &[u8; 8] = b"NVCPT002";
 /// Magie, génération, longueur, empreinte.
 const ENTETE: usize = 8 + 8 + 4 + 32;
 
@@ -28,7 +28,7 @@ pub struct Lu {
 
 fn empreinte(generation: u64, corps: &[u8]) -> [u8; 32] {
     let mut h = Sha256::new();
-    h.update(b"NovaAuth/comptes/1");
+    h.update(b"NovaAuth/comptes/2");
     h.update(generation.to_le_bytes());
     h.update((corps.len() as u64).to_le_bytes());
     h.update(corps);
@@ -129,6 +129,6 @@ mod tests {
     #[test]
     fn partition_neuve_de_la_cle() {
         let hexa: alloc::string::String = Sha256::digest(image_vierge()).iter().map(|o| alloc::format!("{o:02x}")).collect();
-        assert_eq!(hexa, "77aba58c1857e07f831c81d5df6ff42c57d803817dec75d7838b5be8e402d92d");
+        assert_eq!(hexa, "cf8337077dbe3a79ff4ecbf652eda0964650f3bfea9cc6f3c8ae6242ed49da16");
     }
 }

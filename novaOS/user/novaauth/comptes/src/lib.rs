@@ -11,15 +11,17 @@
 #![no_std]
 extern crate alloc;
 
+mod coffre;
 mod etat;
 mod magasin;
 mod mot_de_passe;
 mod registre;
 
-pub use etat::{nom_valide, Action, Compte, Etat, Evenement, Groupe, Statut, EVENEMENTS_MAX, GROUPES_MAX, NOM_MAX, UTILISATEURS_MAX};
+pub use coffre::{Cles, Code};
+pub use etat::{nom_valide, Action, Compte, Etat, Evenement, Groupe, Statut, DUREE_DEFAUT, DUREE_MAX, EVENEMENTS_MAX, GROUPES_MAX, NOM_MAX, UTILISATEURS_MAX};
 pub use magasin::{image_vierge, lire, Lu, Support, EMPLACEMENT};
 pub use mot_de_passe::{Cout, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN};
-pub use registre::{Identite, Jeton, Registre, Sources, SESSIONS_MAX};
+pub use registre::{Etape, Identite, Jeton, Registre, Renouvellement, Sources, SESSIONS_MAX};
 
 pub type Id = [u8; 16];
 

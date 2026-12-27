@@ -24,7 +24,7 @@ mod tty;
 
 use alloc::{format, string::String, vec, vec::Vec};
 use novaos_comptes::{
-    Cout, EMPLACEMENT, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Refus, Registre, Resultat, Sources, Statut, Support, nom_valide,
+    Code, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Refus, Registre, Resultat, Sources, Statut, Support, nom_valide,
 };
 use runtime as rt;
 use tty::accounts as w;
@@ -37,6 +37,9 @@ const S_CONFIG: u64 = 12;
 const S_NOYAU: u64 = 10;
 /// Essais d'un nouveau mot de passe trop court avant d'abandonner la demande.
 const ESSAIS: usize = 3;
+
+/// Questions d'une connexion, essais compris, avant de la refermer.
+const ETAPES: usize = 16;
 
 type Secret = Zeroizing<Vec<u8>>;
 
@@ -56,13 +59,20 @@ impl Noyau {
     }
     /// `None` : saisie abandonnée. Le tampon est effacé dans tous les cas.
     fn saisir(self, question: &str) -> Option<Secret> {
+        self.interroger(question, 0)
+    }
+    /// Réponse affichée à l'écran.
+    fn demander(self, question: &str) -> Option<Secret> {
+        self.interroger(question, fil::VISIBLE)
+    }
+    fn interroger(self, question: &str, forme: u32) -> Option<Secret> {
         let mut b = Zeroizing::new([0u8; fil::SECRET]);
         let mut n = question.len().min(fil::QUESTION_MAX);
         while !question.is_char_boundary(n) {
             n -= 1;
         }
         b[..n].copy_from_slice(&question.as_bytes()[..n]);
-        match self.essayer(fil::SAISIR, n as u32, b.as_mut_ptr() as u64) {
+        match self.essayer(fil::SAISIR, n as u32 | forme, b.as_mut_ptr() as u64) {
             Ok(n) => Some(Zeroizing::new(b[..n as usize].to_vec())),
             Err(rt::CANCELLED) => None,
             Err(_) => rt::exit(S_NOYAU),
@@ -182,6 +192,156 @@ impl Service {
         self.hw.nommer(identite.as_deref().unwrap_or(&[]));
     }
 
+    /// Mène la connexion à son terme : mot de passe personnel, coffre, code de secours,
+    /// puis clés remises au noyau. Abandonnée, elle est refermée.
+    fn entrer(&mut self, j: Jeton) -> Result<(), Non> {
+        match self.preparer(j) {
+            Ok(j) => {
+                self.jeton = Some(j);
+                Ok(())
+            }
+            Err(e) => {
+                let presente = self.presente();
+                if let (Some(j), Some(r)) = (self.jeton.take(), self.registre.as_mut()) {
+                    let _ = r.deconnecter(&j, presente, &mut self.src);
+                }
+                Err(e)
+            }
+        }
+    }
+    fn preparer(&mut self, mut j: Jeton) -> Result<Jeton, Non> {
+        let hw = self.hw;
+        let mut avant = "";
+        for _ in 0..ETAPES {
+            // Tenu à jour pour qu'un abandon ferme la bonne session.
+            self.jeton = Some(j);
+            let etape = self.registre.as_ref().ok_or(Non(w::NO_KEY, 0))?.etape(&j)?;
+            let r = match etape {
+                Etape::ChoisirMotDePasse => {
+                    let mot = self.nouveau(&format!("{avant}Choisis ton mot de passe"))?;
+                    let r = self.registre.as_mut().unwrap().choisir_mot_de_passe(&j, &mot, &mut self.src);
+                    r.map(|neuve| j = neuve)
+                }
+                Etape::CreerCoffre => self.coffre(&j, false)?,
+                Etape::RouvrirCoffre => {
+                    let mot = hw.saisir(&format!("{avant}Ancien mot de passe, ou code de secours (« perdu » si tu n'as ni l'un ni l'autre) :"))
+                        .ok_or(Non(w::CANCELLED, 0))?;
+                    // Trop court pour être un mot de passe.
+                    if &**mot == b"perdu" {
+                        let oui = hw.demander("Tes fichiers chiffrés seront perdus pour toujours. Tape OUI pour repartir à neuf :");
+                        if oui.is_none_or(|o| &**o != b"OUI") {
+                            avant = "Rien n'a changé. ";
+                            continue;
+                        }
+                        self.coffre(&j, true)?
+                    } else {
+                        self.registre.as_mut().unwrap().rouvrir_coffre(&j, &mot, &mut self.src)
+                    }
+                }
+                Etape::PoserCode => {
+                    let code = self.code()?;
+                    self.registre.as_mut().unwrap().poser_code(&j, &code, &mut self.src)
+                }
+                Etape::Prete => {
+                    let r = self.registre.as_mut().unwrap();
+                    let (cles, chiffre) = r.prendre_cles(&j)?;
+                    let mut b = Zeroizing::new([0u8; fil::CLES_OCTETS]);
+                    b[..16].copy_from_slice(&r.qui(&j)?.id);
+                    b[16..48].copy_from_slice(&*cles.fichiers);
+                    b[48..52].copy_from_slice(&cles.coffre);
+                    b[52] = chiffre.into();
+                    // Refusé derrière un écran masqué par un autre compte.
+                    return hw.essayer(fil::CLES, fil::CLES_OCTETS as u32, b.as_ptr() as u64).map(|_| j).map_err(|_| Non(w::FORBIDDEN, 0));
+                }
+            };
+            avant = match r {
+                Ok(()) => "",
+                Err(Refus::Existe) => "Différent de celui qu'on t'a donné. ",
+                Err(Refus::Echec) => "Ce n'est pas le bon. ",
+                Err(e) => return Err(e.into()),
+            };
+        }
+        non(w::CANCELLED)
+    }
+    fn coffre(&mut self, j: &Jeton, abandonner: bool) -> Result<Resultat<()>, Non> {
+        let mut chiffre = None;
+        for _ in 0..ESSAIS {
+            let r = self.hw.demander("Chiffrer ton dossier personnel ? Conseillé : sans cela, qui prend la clé USB lit tes fichiers. [O/n]")
+                .ok_or(Non(w::CANCELLED, 0))?;
+            chiffre = match &**r {
+                b"" | b"o" | b"O" | b"oui" | b"OUI" | b"Oui" => Some(true),
+                b"n" | b"N" | b"non" | b"NON" | b"Non" => Some(false),
+                _ => continue,
+            };
+            break;
+        }
+        let chiffre = chiffre.ok_or(Non(w::CANCELLED, 0))?;
+        let code = self.code()?;
+        Ok(self.registre.as_mut().unwrap().creer_coffre(j, chiffre, abandonner, &code, &mut self.src))
+    }
+    /// Montre un code neuf jusqu'à ce que sa fin soit recopiée : il ne reviendra plus.
+    fn code(&mut self) -> Result<Code, Non> {
+        let code = Code::neuf(&mut self.src);
+        let texte = code.texte();
+        for _ in 0..2 * ESSAIS {
+            let question = Zeroizing::new(format!("Note ce code de secours : {}  Il ne sera plus montré. Ses 4 derniers caractères :", &**texte));
+            let fin = self.hw.demander(&question).ok_or(Non(w::CANCELLED, 0))?;
+            if fin.eq_ignore_ascii_case(&texte.as_bytes()[texte.len() - 4..]) {
+                return Ok(code);
+            }
+        }
+        non(w::CANCELLED)
+    }
+    /// Demande posée par le service de fichiers : c'est elle qui est montrée.
+    fn autoriser(&mut self, j: &Jeton) -> Result<(), Non> {
+        let hw = self.hw;
+        let mut b = vec![0u8; fil::DEMANDE_MAX];
+        let n = hw.appel(fil::DEMANDE, 0, b.as_mut_ptr() as u64) as usize;
+        let (tete, chemin) = b.get(..n).and_then(|b| b.split_at_checked(fil::DEMANDE_TETE)).ok_or(Non(w::MISSING, 0))?;
+        let racine = u64::from_le_bytes(tete[8..16].try_into().unwrap());
+        let chemin = core::str::from_utf8(chemin).map_err(|_| Non(w::INVALID, 0))?;
+        let minutes = self.registre.as_ref().unwrap().duree(j)?;
+        let (quoi, suite) = match tete[0] {
+            fil::A_PROTEGER => (String::from("Surprotéger"), String::from("Mot de passe :")),
+            fil::A_OUVRIR => {
+                let nom = tty::PROGRAMS.get(usize::from(tete[1])).filter(|n| !n.is_empty()).ok_or(Non(w::INVALID, 0))?;
+                let duree = match minutes {
+                    0 => String::new(),
+                    n => format!("[2] {}  ", en_minutes(n)),
+                };
+                (format!("Autoriser {nom} à ouvrir"), format!("[1] une fois  {duree}[n] non :"))
+            }
+            fil::A_PARTAGER => (String::from("Retirer la surprotection de"), String::from("Mot de passe :")),
+            _ => return non(w::INVALID),
+        };
+        // La fin du chemin dit de quel fichier il s'agit : c'est le début qui est coupé.
+        let place = fil::QUESTION_MAX - quoi.len() - suite.len() - 8;
+        let mut debut = chemin.len().saturating_sub(place);
+        while !chemin.is_char_boundary(debut) {
+            debut += 1;
+        }
+        let coupe = if debut == 0 { "" } else { "…" };
+        let question = format!("{quoi} {coupe}{} ? {suite}", &chemin[debut..]);
+        let mut duree = 0u64;
+        let mot = if tete[0] == fil::A_OUVRIR {
+            // Les chiffres d'un clavier AZERTY demandent Maj : « & » et « é » valent autant.
+            duree = match &**hw.demander(&question).ok_or(Non(w::CANCELLED, 0))? {
+                b"1" | b"&" => 0,
+                b"2" | b"\xc3\xa9" if minutes != 0 => minutes.into(),
+                _ => return non(w::CANCELLED),
+            };
+            hw.saisir(&format!("Mot de passe de {} :", self.registre.as_ref().unwrap().qui(j)?.nom))
+        } else {
+            hw.saisir(&question)
+        }.ok_or(Non(w::CANCELLED, 0))?;
+        let cle = self.registre.as_mut().unwrap().ouvrir_surprotege(j, &mot, racine, &mut self.src)?;
+        let mut b = Zeroizing::new([0u8; fil::ACCORD_DUREE]);
+        b[..8].copy_from_slice(&racine.to_le_bytes());
+        b[8..fil::ACCORD].copy_from_slice(&*cle);
+        b[fil::ACCORD..].copy_from_slice(&duree.to_le_bytes());
+        hw.essayer(fil::ACCORDER, fil::ACCORD_DUREE as u32, b.as_ptr() as u64).map(|_| ()).map_err(|_| Non(w::FORBIDDEN, 0))
+    }
+
     fn nouveau(&self, sujet: &str) -> Result<Secret, Non> {
         let mut avant = "";
         for _ in 0..ESSAIS {
@@ -207,8 +367,8 @@ impl Service {
             (n, reste) = (n + 1, suite);
         }
         let attendus = match op {
-            w::WHO | w::LOGOUT | w::LOCK => 0..=0,
-            w::PASSWORD => 0..=1,
+            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY => 0..=0,
+            w::PASSWORD | w::DURATION => 0..=1,
             w::ADD => 1..=2,
             w::JOIN | w::LEAVE => 2..=2,
             _ => 1..=1,
@@ -236,7 +396,8 @@ impl Service {
             }
             let mot = self.nouveau(&format!("Premier compte, administrateur. Mot de passe de {nom}"))?;
             let r = self.registre.as_mut().unwrap();
-            self.jeton = Some(r.premier_compte(nom, &mot, &mut self.src)?);
+            let j = r.premier_compte(nom, &mot, &mut self.src)?;
+            self.entrer(j)?;
             return Ok((0, String::new()));
         }
         if op == w::LOGIN {
@@ -248,7 +409,8 @@ impl Service {
                 return non(w::INVALID);
             }
             let mot = hw.saisir(&format!("Mot de passe de {nom} :")).ok_or(Non(w::CANCELLED, 0))?;
-            self.jeton = Some(r.connecter(nom, &mot, src)?);
+            let j = r.connecter(nom, &mot, src)?;
+            self.entrer(j)?;
             return Ok((0, String::new()));
         }
         let Some(j) = self.jeton else { return non(if r.sur() { w::NOBODY } else { w::UNCERTAIN }) };
@@ -268,7 +430,7 @@ impl Service {
             }
             w::ADD => {
                 r.creation_possible(&j, nom)?;
-                let mot = self.nouveau(&format!("Nouveau mot de passe de {nom}"))?;
+                let mot = self.nouveau(&format!("Mot de passe provisoire de {nom}"))?;
                 let r = self.registre.as_mut().unwrap();
                 r.creer(&j, nom, &mot, second == "1", &mut self.src)?;
             }
@@ -283,13 +445,32 @@ impl Service {
                     r.consulter(&j, nom)?;
                 }
                 let ancien = hw.saisir(&format!("Mot de passe actuel de {moi} :")).ok_or(Non(w::CANCELLED, 0))?;
-                let neuf = self.nouveau(&format!("Nouveau mot de passe de {}", if autre { nom } else { &moi }))?;
+                let neuf = self.nouveau(&format!("{} de {}", if autre { "Mot de passe provisoire" } else { "Nouveau mot de passe" }, if autre { nom } else { &moi }))?;
                 let (r, src) = (self.registre.as_mut().unwrap(), &mut self.src);
                 if autre {
                     r.imposer_mot_de_passe(&j, &ancien, nom, &neuf, src)?;
                 } else {
-                    self.jeton = Some(r.changer_mot_de_passe(&j, &ancien, &neuf, src)?);
+                    let j = r.changer_mot_de_passe(&j, &ancien, &neuf, src)?;
+                    self.entrer(j)?;
                 }
+            }
+            w::AUTHORIZE => self.autoriser(&j)?,
+            w::RECOVERY => {
+                let moi = r.qui(&j)?.nom;
+                let mot = hw.saisir(&format!("Nouveau code de secours. Mot de passe de {moi} :")).ok_or(Non(w::CANCELLED, 0))?;
+                let preuve = r.renouveler_code(&j, &mot, src)?;
+                let code = self.code()?;
+                self.registre.as_mut().unwrap().remplacer_code(&j, preuve, &code, &mut self.src)?;
+            }
+            w::DURATION if n == 0 => return Ok((r.duree(&j)?.into(), String::new())),
+            w::DURATION => {
+                let minutes = nom.parse().ok().filter(|m| *m <= w::DURATION_MAX).ok_or(Non(w::INVALID, 0))?;
+                let quoi = match minutes {
+                    0 => String::from("Demander ton accord à chaque lancement"),
+                    n => format!("Accords de {} aux programmes", en_minutes(n)),
+                };
+                let mot = hw.saisir(&format!("{quoi} ? Mot de passe :")).ok_or(Non(w::CANCELLED, 0))?;
+                self.registre.as_mut().unwrap().choisir_duree(&j, &mot, minutes, &mut self.src)?;
             }
             w::GROUP_ADD => r.creer_groupe(&j, nom, src)?,
             w::GROUP_DELETE => r.supprimer_groupe(&j, nom, src)?,
@@ -324,7 +505,14 @@ impl Service {
             let preuve = match jeton.filter(|_| r.sur()) {
                 Some(j) => r.deverrouiller(&j, &mot, presente, &mut self.src),
                 // Session perdue entre-temps : le même compte doit se reconnecter.
-                None => r.connecter(nom, &mot, &mut self.src).map(|j| self.jeton = Some(j)),
+                None => match r.connecter(nom, &mot, &mut self.src) {
+                    Ok(j) if self.entrer(j).is_ok() => Ok(()),
+                    Ok(_) => {
+                        avant = "Connexion non terminée. ".into();
+                        continue;
+                    }
+                    Err(e) => Err(e),
+                },
             };
             avant = match preuve {
                 Ok(()) => {
@@ -339,6 +527,10 @@ impl Service {
             };
         }
     }
+}
+
+fn en_minutes(n: u8) -> String {
+    format!("{n} minute{}", if n == 1 { "" } else { "s" })
 }
 
 /// Forme décrite par `fil::IDENTITE`.
