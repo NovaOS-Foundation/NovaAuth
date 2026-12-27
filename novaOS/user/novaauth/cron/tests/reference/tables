@@ -1,0 +1,1279 @@
+~ * */3	06,11,*/1	00 -n	echo
+*,* ~22  10 *  echo \% b
+* 22,04,21 */8 012 99999999999 	 cat f%ligne 1%ligne 2
+ "LOGNAME"  = x
+*,* * 135x,10 * echo a
+-* 23-7/22,-013/2147483649 echo a
+*/8 016 */52 */2 * 	 * x
+ MAILTO  = '-3' 
+039 * 28~31 * 7-0 *
+38/63 005	021 */75 mon echo a
+*/4	10,021,09 30* */17 06-FRI/4,*,*  echo \% b
+ CRON_TZ  =	'a b  '
+   
+46-12 */55	~ 008 06 echo \% b
+@midnight echo \% b
+39~52 *	*/1 012~ MON-4 echo a
+45 18-9	11 4/66 *	echo a*,*/54 ~9  */6 12-2/6 0~	echo \% b
+*	012  */9,21-029,6~5/2 */6,04-011,3 
+# x
+ "MAILTO" = "-3"
+~5 23~6 03 */4	*/6 echo a
+@annually	echo a
+"USER"  =	/bin/ksh
+042~22 *	*,027  */5 */3 echo a
+* * 	 10~5/2 */14 3-Thu a\
+-29,014-16 *,12-015 07,31-12/51,*/4	*/1	FRI,5,5-5 cat f%ligne 1%ligne 2
+5 * 30,*,002 6,Jul~4 0-1,*/53 	 cat f%ligne 1%ligne 2
+ ""='1441'
+29-32/2 ~018,0-07/10,* 10-4294967301 * ~echo a
+@midnight -nls
+- 11 */1 6 005 echo a
+ ""==
+USER =	''q''
+ USER=	"q
+18 004 001 09--,5~,* *  -n 
+045-6/14 04/4,18-18/50	foo,27-005,27-24/37 10 04 echo \% b
+* *,*,1-006  5,x,031 3 * echo a
+"" =	'q'
+*/9 23-05,011 1-10,*/7 */8 *	echo \% b
+ PATH= a b   
+*,9-1/2147483649,55 19-8 	 * */17 Thu-03 
+028-005/64 */9 	 * Jun *	-nls
+-51-39,21 * *,*	6~5/2, * echo a
+*/35,058-20/8 *,* */18 * * echo a
+
+@x -n ls
+044~2	*  28,1 *,Mar 6-4,*	*
+@x	echo a
+@x  echo a
+* 20 */4Jul,6-apr/9 SUN echo \% b
+# x
+@x  cat f%ligne 1%ligne 2
+* 	 014-020,* 006-6/54	Nov 2 echo a
+22 ** 007-12 1-04,6,010 4 echo \% b
+@Hourly cat f%ligne 1%ligne 2
+* 13,1-008/2 17 7 * echo a
+ ='+7x'
+@monthly -n  -n ls
+-* */4 */23,21-003 */7 4-06 cat f%ligne 1%ligne 2
+-@weekly cat f%ligne 1%ligne 2
+37-008 */8 ~ 01,* 	 thu-02 echo \% b
+@midnight -n ls
+ 'LOGNAME' =1441
+*/58 8-13/ 6-20 05	2  echo \% b
+55-31	*/6,17-6/22	* 4294967301-07/9	0 cat f%ligne 1%ligne 2
+ HOME ="q
+*,*,*  08 * foo *  cat f%ligne 1%ligne 2
+036 *, *	Jun-05/6 mon~006 echo a
+ PATH  =' '
+42-57,  *,10-10 3 x~oct,003-5,4	00-3 cat f%ligne 1%ligne 2
+33,*	13 	 * 1-5x ~4 -n	echo
+*,23-51/1; 20-00 19-22/2  009-010 05-0 echo a
+042 20 29-9/30* oct thu-6/ echo \% b
+5x,* * 	 */9	Dec,*,* 6-3/5 -x ls
+ A =	'15'
+23	*	* *,*/21 1-3/4 echo a
+'LOGNAME'="/bin/ksh"
+*,*,23~5/2  003-12/5 14-99999999999/27 11 	 */2 echo \% b
+*/43	019,*/2147483649 26-29 * *; echo a
+~,57~43 * 006 8 * -nls
+* 011 * 12 4-4/6 -n  -n ls
+14,*/27 016~005 */50,12 FEB,* * é ü
+	41-20/2 	 01,*,9-14/0 5,*	7,*,9-jun */18  x 
+=	"q053,~33 09 8	1~,* * echo a
+*/2147483649 19-2	17-5 OCT-may/2 6-SUN echo \% b
+* 	 06-17/2147483649,10-1	16,21-11/3,031 *,Apr,* 	 8-5 -n ls
+-30* 8,*; 9-22  09,*,6-jul/8 */5 cat f%ligne 1%ligne 2
+47~,05 *,22~4 12/23,12-19 4-007/6; fri echo \% b
+* 7-8	* */69	*,06 -n 
+# x
+38 20-18 */21*	sun-0 echo a
+*	*,009-17/1,** 13-028 *  é ü
+@monthly echo a
+@reboot	cat f%ligne 1%ligne 2
+"CRON_TZ"=	-3
+14-47	15/58 ** AUG,*/3 	 FRI-2,MON-002,3; -x ls
+ 053~ *	*,25,*/6 nov-09/7* 001-4294967301 cat f%ligne 1%ligne 2
+
+*/8 5-11 15 8-9 Sun-5 -n ls
+@Hourly echo a
+6011 27~; 009,*; *,04~3 echo \% b
+   
+-* 8-006 16-15/4	oct * echo \% b
+ RANDOM_DELAY  =	a b  
+* 017 6~012 May~5/2,*	tue-7/63  
+ CRON_TZ=1441
+"HOME" =	=
+@midnight  cat f%ligne 1%ligne 2
+   
+ # * * * * * a
+ "A" =   
+42~5/2 *	021~03,1	7-AUG 003,006-WED,003 echo \% b
+4-5x,x~5/2,43 	 *	30-24/2 011-OCT 	 04-0/8,* cat f%ligne 1%ligne 2
+001 */2  *,*/0,*  Mar-Oct; 5 cat f%ligne 1%ligne 2
+*,53;	*/1,*,15  21-/2* 	 11 	 005,01-Thu; *
+-* * * Apr,* 1 echo \% b
+007 19 20  */1,07 5  echo a
+ A 	'q'
+3-52,56/41 9-4 015-014 	 * 	 002-2  -n ls
+ 016	19~11 	 * 11~2,11~ 1/26* cat f%ligne 1%ligne 2
+'a=b'  = "/bin/ksh"
+*/2147483649 */2147483649,*/55 	 031,* * Fri	echo \% b
+# x
+ CRON_TZ=	15 * *,20 */2147483649,28 	 *,nov	cat f%ligne 1%ligne 2
+47-17 * echo a
+~,*/9 14-004/0 14 * foo~5/2 echo \% b
+17-15,* *	20-15 SEP-8 *  -n 
+a b=	1441
+ "USER"=	"/bin/ksh" 
+ PATH  ='1440'
+	*/0  * 4 */7 Sat cat f%ligne 1%ligne 2
+*	7	*/5 	 005 WED cat f%ligne 1%ligne 2
+ 48-38  13 15~19	*,6 * cat f%ligne 1%ligne 2
+ # * * * * * a
+* 2 * * Mon echo a
+ # * * * * * a
+ HOME  =	'1440'
+*,*	14~5/2 011-027,~02 */60 005 echo \% b
+*/1 8 09-6/1 1-02/20 ~x	echo \% b
+"MAILTO"=	x
+a=b=	"1441"
+ "MAILTO" =1441
+* * * 	 005 *,5-001,*/0 cat f%ligne 1%ligne 2
+-@reboot echo \% b
+ "a=b"  = 
+23,*,99999999999-52 12~13 01-4294967301/ 003~5/2,** 1-4/4 echo \% b
+	#
+54-43 5,*,829,22  11-APR/2147483649 */9,003-6/7;	echo \% b
+22-043 5x~17,foo	22-15/67 *	1-WED/7 -n ls
+021-50	11,17-005/30,14	28-28 * * cat f%ligne 1%ligne 2
+5x * 1-008 Feb-Oct 04 echo a
+055~56 001 16 12-Apr/2,-Feb/37 */5 -n ls@x echo a
+-@monthly	a\
+"PATH"== a=b
+ "CRON_TZ" =	"15"
+36~	023-1/18,*	19; * *	cat f%ligne 1%ligne 2
+~12 23-020 05 * 	 * echo a
+10	*,5-6,* 3-9	4~8,*/7,04~4  echo a05  5  31,*,*  4-9 */6,*,1 echo a
+47 17~15	14 11-002 06  cat f%ligne 1%ligne 2
+@Hourly -n 
+*/4 * */54	Nov-07,3  03-001 cat f%ligne 1%ligne 2
+# x
+ LOGNAME 	-3
+29-31/18 16 */2147483649 -~Apr,* 003,*/55 echo \% b
+# x
+@Hourly cat f%ligne 1%ligne 2
+
+@Hourly cat f%ligne 1%ligne 2
+-*  22-12/20,*,19-16/74 4294967301-4/40,10~27,31~5/2 ~9 2 echo a
+SHELL =	"15" 
+@hourly echo \% b
+-*	022-10,20~5/2	1 004 Wed~,004-4/ echo \% b
+*  16,~9  * */5 Mon~ a\
+* 022-000/35 17 ~004 7-fri echo a
+*,25-037 6-017/2147483649 29 4294967301-006 5 -n  -n ls
+	37~5/2 23-3/0*/6,* 07 ~5,3-Sat/0,00-0 echo a
+008	19 28 Aug fri echo \% b
+24,~  09	*,15-020,17~é 8,*/59,11 04 cat f%ligne 1%ligne 2
+@hourly -n ls
+17 ~;  cat f%ligne 1%ligne 2
+-@annually -n	echo
+	* *  *  *,003,10--/63 06,* -nls
+035-16  21 3-30,17 * 02 cat f%ligne 1%ligne 2
+037,* * * 009  sun echo \% b
+04 *,* 27,09-001/67	Nov-1,*/10,99999999999-7 WED-5x/77 cat f%ligne 1%ligne 2
+-1-18,53 07 	 *	1,* 2-thu 	 -x ls
+ 024,  *,*,012~5/2 24 ~Nov 7-004/41 -n 
+ RANDOM_DELAY  ='x'
+	40-056,42~5/2	*,* 5x-4/4,*/5,7-20 JUN-MAR mon~ a\
+3 -21 */15 2	*/3 	 
+ */80 */4 */2,3,*/3 */8 ~,thu,2~FRI 	 echo a
+-57~5/2 * **  2,*,11 07 echo a
+
+* 5~5/2 1-23 11~2 SUN~5/2,6/33 é ü
+*;	21~, 16-0 9-12 	 006-thu/8  x 
+~19 4-17/55; 22-20,0-17/9	* 99999999999~03	cat f%ligne 1%ligne 2
+ ~ 0-20  ~012,*,*/6	006 05~Tue	-n  -n ls
+ */46;	14	*/6 009-11/2,	é,*,sat cat f%ligne 1%ligne 2
+29,41-41,44 * ~ 6-3, */56 echo \% b
+52-38/41	23 003 * 01 -n  -n ls
+	*,* 09-18 * 5x-1/2 007,*/58; -nls
+-@midnighté ü
+ 54,049-34 16  */3 11	*,* -n 
+'' = =
+01 * 5~5/2 *  *, cat f%ligne 1%ligne 2
+	*	23-17 005,*  009 *	echo \% b
+ USER= = z
+-*,57-60,33~28	12	*/40* * 05-007/61 echo \% b* */70,7-11/5,012 *	* MON~5/2 cat f%ligne 1%ligne 2
+54-43/4,39-32/79,x */30 25-006/2147483649 foo~5/2,* * echo a
+38~19 * *  5-1 7 echo \% b
+* 0806 --1 ~wed,01~8,*/48  echo a
+@midnight echo a
+*	004,19 	 02 *,DEC	*/29,001,- cat f%ligne 1%ligne 2
+20 *,9 022-10 11  7 echo \% b
+38-14/2147483649 x-5,16 *,18,021 * 003 echo \% b
+*,16 006-17	5x 8,oct 3 cat f%ligne 1%ligne 2
+50 *	é/69 * */8 	 echo \% b
+33,8~,47-28	*-n ls
+31-20 14,*  * 009,Jul-Dec,10 6 echo \% b
+MAILTO=''q''
+ * */2 *,014~5/2 MAY */65 
+*,36 * * Oct-09/49,mar-1  */2,foo-Thu  cat f%ligne 1%ligne 2
+10 6,11-20 30 * THU-01 echo a
+*,* 18-10	3,001-24/23 	 9-10/2147483649	003-4	* x
+*	** 	 */17	11* echo a
+LOGNAME  =	"1441"
+*/59  21~,2,* 4 *	*/5,*/75,* cat f%ligne 1%ligne 2
+** * 2-foo * fri,004-SUN/7 
+36-028 	 *  22~7 * */79 *
+@weekly echo a
+"a b" =	1441 
+-24-016/2147483649	16 *,*,15 * ~ -n ls
+@yearly echo a
+"USER" =	'+7x'
+*,* 15,5x-011 2 002 3-WED/9 	 echo \% b
+	#
+37,052 	 5~003  27-14,*;  4 03	echo a
+ * 	 13-23/40 */ 	 MAY-OCT,*,7 *,* echo a
+026 *,foo * * * * x
+* * * 8* * cat f%ligne 1%ligne 2
+44	07-17,06-014/77,*/2147483649 13-27 13-APR, 01-2/4 echo a
+-2-011/48 *,~5 */2* Sun~5/2 cat f%ligne 1%ligne 2
+ MAILTO= a=b 
+RANDOM_DELAY  1440
+-@midnight echo \% b
+ "SHELL"="q
+*, 10/2,6-14 13~21 jun-8 4-SAT,*,*/5	cat f%ligne 1%ligne 2
+*,16 007 ** 	 Jul  5-TUE,7-SAT/6 cat f%ligne 1%ligne 2
+008-44 ~19; 08,*/2147483649	99999999999-11  echo a
+02-52,*/	*/37,*  */9,13 6~5/2,*,08-jun/1 2,06~5/2 -nls
+*/6,15~ 008 * *	* echo \% b
+25~23 23-9-n ls
+* * 29-12/14 	 * * *
+20,26,*/ */5,21 20-05 apr-3/79 */2,2-2,*	-n ls
+053-24 * *may,02,JUL, */1,*/15 cat f%ligne 1%ligne 2
+CRON_TZ  =/bin/ksh
+LOGNAME="= z
+@midnight	echo \% b
+ # * * * * * a
+* 16-20/64 	 *	007/77 6cat f%ligne 1%ligne 2
+40-0,* 13~14  */7 	 APR sat	cat f%ligne 1%ligne 2
+* 1 25-29 011,8/4 */78 cat f%ligne 1%ligne 2
+@reboot 	 -n ls
+*/46  19,8-19 	 */32 */55 00-SUN echo \% b
+ 35-26/17 004-13	18 ~04 07-7/19	cat f%ligne 1%ligne 2
+@x cat f%ligne 1%ligne 2
+	#
+ 'RANDOM_DELAY'  = +7x 
+48	* */66 11 0-fri -x ls
+a b =	15 
+ 45 ~07,3 * */3 006 echo \% b
+a=b = /bin/ksh 
+* 16-10/43,* 8-4/80* 12; tue-Thuecho \% b
+@monthly cat f%ligne 1%ligne 2
+@Hourly *
+* * 05 *  Thu~04 -n ls
+ 42-x,*	7-7/2147483649 */ *	*,* echo \% b
+58	*/11  3-7 *,4 1 -nls
+058,33~5/2	005 * * Mon echo \% b
+	#
+   
+ 53-27/77 ~10 */45 SEP 07 * x
+043-26/26,*  5 	 * *,*/11,* Sun	cat f%ligne 1%ligne 2
+@annually cat f%ligne 1%ligne 2
+-30 0~7 	 -n ls
+CRON_TZ=	"q 
+40-53	~	*/9 * *,00-1 echo \% b
+"a=b"=  z 
+20 ~15 * *	4,8-; cat f%ligne 1%ligne 2
+24/6,17-50/2 */2147483649,17-22/2147483649,--15/17 21~4294967301 * 002-THU,-1~5/2 a\
+*,0 * 	 * *,x~001,*  000,*	echo a
+18,44-11/2	011-1	005-22 Jul, 002 cat f%ligne 1%ligne 2
+* 022-21/6	* ~	* cat f%ligne 1%ligne 2 * 018 13,	Jun 	 6~5/2 * x
+13-49	15 ~,*/2,* *,2-04,* 6-006,FRI	echo a
+*/6,54,2 */70,*,* ~26,05~ Sep *	echo \% b
+-é-041/54 02	* 	 6,	* echo a
+43-32 10 echo \% b
+ =	'15'
+30-05610,0 ~21	jul-APR/8 Mon,Sun~ -nls
+31 9 *,~ */1 0--1 echo \% b
+ */9 * * 12 * echo a
+a b=	-3 
+ "USER"= 1440 
+6 */1 024 	 oct-9/2147483649 */9	echo a
+50,* * *  *,* *; -n ls
+-* */42	32 */7 sat	-nls
+*,41 6 *,05-10,13/1	0/10,* *,*,Sat-7 -n	echo
+@reboot cat f%ligne 1%ligne 2
+@x -nls
+*; * */2 *  6-FRI	cat f%ligne 1%ligne 2
+
+@x echo \% b
+ 19	01,18,13 */7,22-08/1 May	*/19,004-MON echo \% b
+* *,19,12-21 25  Nov 001,*,003 -n ls
+ "a b" ='q'
+16 1-02,07-5 1-021/1 */2 é-fri/0,004~2 echo a
+	* 16-12/7 */16,* *	1	echo a
+45-24 * 01,21-09,é~024 * * -n ls
+99999999999~ ~ 28 08,* 03-3/36,Mon-Sun/5 echo \% b
+-@Hourly echo \% b
+ RANDOM_DELAY=	=
+* 022~ cat f%ligne 1%ligne 2
+
+~14 19-013 16 *,03*/4	cat f%ligne 1%ligne 2
+@hourly	echo \% b
+57-49 17,004-21 06,é-012 07-7/2147483649,*/44,008~12 -1  x 
+	--30 	 *,018-22 *,~,*	*/9,jun 06	-n	echo
+* 	 12	13/8 	 7-06/9 fri cat f%ligne 1%ligne 2
+ ""  =15
+*	20 2 JUN-002* */8	-x ls
+49-2/0,12-050** * 6 SAT echo \% b
+ 'HOME'  = '1441'
+-@midnight	echo a
+005-0/7 *  */70	DEC-11 004-5 cat f%ligne 1%ligne 2
+25	4	2-013	11,* 	 2	-n 
+46-34,*/36 002	21-14,013-023/0,31-001/5 ~ echo a
+ 27-44/4 6~0,*/2,018-014	*,26~25 é-9 * echo a
+2/2,48,21	3-6/4 cat f%ligne 1%ligne 2
+004  22-011 012-01/7* jun 06 cat f%ligne 1%ligne 2
+-26-51/12,17-34,*	*/5 32 02  Thu-Fri echo a
+48-12,50,--5x/8 	 *,* 8-24/69 001-10/2 *,* cat f%ligne 1%ligne 2
+3-46	3 012 ** THU-Sat/9 -n  -n ls
+22-15/8,*,17 * 23~01 2,*,*/0	6-05;	cat f%ligne 1%ligne 2
+*/28  12-019/9	19 1-2 99999999999-THU  cat f%ligne 1%ligne 2
+36 11-15 17-023  96-0  cat f%ligne 1%ligne 2
+15-49,* 12-12/9,16-7/58 * MAY~3 	 1,03 echo \% b
+ 'SHELL'= -3
+17	021 *  10 a\
+*; *	*/3 *,Aug-6/9,* 0 é ü
+-@midnight 	 echo a
+-43	* * sep/1 -1 echo \% b
+ "a=b" = ''q''
+*/72 *,5x-4294967301	*/7 1-sep,4294967301~4	002-1/13,005~  cat f%ligne 1%ligne 2
+PATH= "1440" 
+   
+* 16 25 - *,*,* cat f%ligne 1%ligne 2
+*,046,* */1 */2147483649 *	3 -n	echo
+ 40,*,8-44 */5,*,*/4; 	 018~013; dec-foo,* * echo a */1	4-19/47 */4 	 * *,*/8,006* echo \% b
+ "LOGNAME" = ' ' 
+*,26~25  */36 15-31,* aug Wed-MON/6 cat f%ligne 1%ligne 2
+# x
+ 28~5/2,~ 019 13-21/51 7-4/0 *,* echo a
+a=b =   
+55,*,53  12  *,*/60,*/5 09-8,12-JUL,*	Tue-1/2147483649 echo a
+30,039  *,* 25 01-FEB 04-4/74 -n 
+'SHELL'=	1441
+54	*/7 8 * 6	-n  -n ls
+ # * * * * * a
+*/2,*,52-21 008,13 * * Sat  -n	echo39 * 15-02/52 */68 8,*/31	é ü
+18,* 012,20-8/28,** 010 7 ~,5-,* echo \% b
+HOME=	1440
+*,47 *; *,29~5/2,21 aug~ 4 echo \% b
+48 17-20/2812 10,Jan 4-friecho \% b
+* 15-017/53,* */18,26 *	THU-0/76 	 -n ls
+ 'HOME'=	'q'
+045~ * 19,*/74 may	* cat f%ligne 1%ligne 2
+*,41-10 4-022 *,*,12	SEP-008 01-1 echo \% b
+*/1,*/1 ** * */1 echo \% b
+9	* 27-1/43 JAN-05 friecho \% b
+ "LOGNAME" =	= 
+PATH 
+ 'USER'  = 1441
+55-05/44,44 01  10-4294967301/3,030-6	*	* -n 
+~25,037	*/8  * 10-Dec/72 **	cat f%ligne 1%ligne 2
+@annually echo a
+   
+60 22-11	28 12 7-5/0*  x 
+@reboot echo \% b
+58 ~ 30-03/5  01* é-01,002 echo \% b
+-* 12-7/0	* *,*,NOV-9 mon~sat echo a
+   
+@daily cat f%ligne 1%ligne 2
+ 09/15 006 *;	May,001	tue  echo a
+	* 06 16-25/42,*,* */2147483649 7 -n ls
+é/2147483649,* *,12 *,007-031/2,*/38 	 01*	1~002 cat f%ligne 1%ligne 2
+23-007 * 25~,* MAY~é *	echo a
+030-52/62 	 *	019 2,é *,* echo a
+@weekly	echo a
+a b=a=b
+*/5 1 7,15,31 	 * 005,4294967301-5/6,*	 x 
+* * 20-foo/7,28-23 x *	echo \% b
+33,*,~11  *,13,11/ 24-4/13 10-012/2 */2 -n ls
+042-59/5 2  14 5,2	-n	echo
+ LOGNAME =	=
+50,52-46/49	* *	11 005 echo \% b
+* 	 */0 32-23/46 * */2147483649 cat f%ligne 1%ligne 2
+-25 17-4	005 2~5 7-WED/6 -n ls
+41;  8 * 10 *	-n ls
+ 0-1/4 010-7/24	* Nov 	 2~Fri echo \% b
+ 'a b'= 'a b  '
+'USER'  =	x
+foo	*,21 22-11/6,9-12,*/30 07-012/2 echo a
+@Hourly echo \% b
+@midnight	cat f%ligne 1%ligne 2
+020-48 	 007~,014,23 22 jun SUN é ü
+USER= '/bin/ksh'
+ "a=b" =	"q 
+*/32 * 16 9 *  *
+* 000,*	* OCT-04,*,Feb-0/5  */2147483649 -n ls
+ * 00 006 jul-06 006,0 cat f%ligne 1%ligne 2
+ 'SHELL'=  z
+'SHELL'  =	15
+* */8 9-20 	 04 5 
+06 016 1~5/2  7	0-4,fri echo a
+	#
+@x	-n ls
+037-45*	19-01 1-017	*/65 * echo a
+-* 22	*/16 - é echo a
+-1 18-é/8,0 10-20,*/68 may-Aug,09	* echo \% b
+ '' =''q'' 
+ RANDOM_DELAY =' '
+RANDOM_DELAY  =/bin/ksh
+ 'USER'  =1440 
+*/75 21 022-9,15,26-31/80 2-009/50 	 *,SUN-06/9 echo \% b
+-@midnight	echo a
+"CRON_TZ" = +7x
+ "SHELL"= "x z
+	4-27, 	 16-001  31-302-,10 5-002 cat f%ligne 1%ligne 2
+PATH  =  
+~10,*,003  2 20-12/4,8-026,* *,* */2147483649 cat f%ligne 1%ligne 2
+@Hourly  -n  -n ls
+ 57-22	~20 029~20 07 cat f%ligne 1%ligne 2
+a=b =1440
+018 19-17/61  */40 NOV 5 cat f%ligne 1%ligne 2
+-11~,56 *; 32~12 */77,011,apr; FRI * x
+~030 * *	SEP-Mar sat-Thu/9,* echo \% b
+'MAILTO'=''q'
+A '1440'
+*/75 4~13 echo \% b
+CRON_TZ = ''q''
+* 23-17/1  004 1-1/6 SUN-1 echo \% b@x echo a
+	#
+*/29;	21~014 	 * 8-5 SUN-5	echo \% b
+*/3 019 21,* 12 3 echo a
+'MAILTO'  =	
+*/7824 17,*/64,003 ** 005; * x
+5,** 18-21/31,3,* 001 007 cat f%ligne 1%ligne 2
+ =1440 
+
+-* 22,15-15 * Feb MON 	 cat f%ligne 1%ligne 2
+ 32,35,51 6~3 019,*	* ~1 echo a
+* 2 * */7	05-Tue/57 cat f%ligne 1%ligne 2
+ HOME  = "-3"
+USER =	'/bin/ksh'
+*,016,15	*,1 22-15 Jun 3,*,*/7 	 echo \% b
+@reboot cat f%ligne 1%ligne 2
+
+'LOGNAME'  	
+* 07  15~,28 Mar/2147483649 *,99999999999 echo a
+@annually cat f%ligne 1%ligne 2
+ 'RANDOM_DELAY'=+7x
+34 16-2226-17 1,04-9/63 5-005/5 -n 
+*/1  *,  15,16; *	000,005 -n  -n ls
+"a=b"  =a=b
+=	a b  
+# x
+-@daily cat f%ligne 1%ligne 2
+3 6*,*	*  7-Wed/1 cat f%ligne 1%ligne 2
+@x -n ls
+~ 04  */8,17-21, Dec-JUL/35 * echo \% b
+ ''  =	15 
+*	* é-18/32 10 0-0/11  echo a
+30-31 15	1,~020,17 4  01-2/2147483649 echo \% b
+MAILTO  = 1441
+@reboot  echo \% b
+47,é  *,20,19 ~018 * *	echo a
+34 012,*,021-12 028,04-2/80 7-Sep,*	* cat f%ligne 1%ligne 2
+ *,000-58 99999999999~8 004-29/61,*,* 3-sep/7  5x-002,*,SUN echo \% b
+# x* * 15 004,*/78 5-0 echo a
+*/35 * 	 *,*,*	11-MAY/13 * 
+13-019/0 11-8/7	-n	echo
+# x
+-* */0 21 5-01/80  * echo \% b
+11-47* ~,*,21-014/5 25-203	*,4~000 -n	echo
+ CRON_TZ  =	'-3'
+-*,-1-49,015 * 15	009~MAY  *,*/23,002 cat f%ligne 1%ligne 2
+050 * 	 * 003-11 	 THU~FRI,* echo \% b
+35~5/2,50~5/2 	 17 16 11-8 1 echo a
+"A" ==
+* 19  */50 5-010 *  cat f%ligne 1%ligne 2-0,035	16 * * 7 cat f%ligne 1%ligne 2
+ 37-050/80,43 005-14/79 * 7-Sep 006--/38  echo a
+13,* 10-14/65,*/8,* 005 * */5 cat f%ligne 1%ligne 2
+ * 11-5 18 10 	 4-FRI/14,06, -n ls
+-26 *,5-12 027-16 006 FRI -n ls
+A =1440
+@daily é ü
+a b  =	'/bin/ksh'
+@weekly echo a
+'HOME'=/bin/ksh
+   
+-@hourly	echo a
+-* * *,*	*/6 004,sun-005 echo \% b
+* * *,~010JAN-12,OCT~ 003 echo \% b
+40 *,*/2 05 005~Sep  MON,7,005~ -n ls
+ MAILTO  =	15
+@reboot	echo a
+* */ 25-0/5 	 4-9 */9,06-0/6	echo a*/2147483649	02-8/9 * 01	*/43 echo \% b
+16  18~007 * 	 */6	*/20 echo \% b
+40,é * ~ dec 2~cat f%ligne 1%ligne 2
+HOME  = 
+* 017-19,*	cat f%ligne 1%ligne 2
+'HOME'-3 
+	07-foo/1 * */0 04-5 00-SAT/26 echo a
+* ~021	* 11 * -n  -n ls
+*  05,*,0~000 21-031 JAN-7,5~ 7	
+ 'a b'  =	a=b
+A  =a b   
+-@weekly *
+-~  16,19,* 015-015 011 01,Sat,* echo \% b
+*/0 */15 029 0-foo,*/4,JUL 1-0/3 a\
+ # * * * * * a
+* 2-6 	 */43,*	Dec-2  2-1/2147483649 cat f%ligne 1%ligne 2
+-57-35,* */8 * *,02	*  x 
+@yearly	 x 
+PATH = a=b
+@daily cat f%ligne 1%ligne 2
+*,* 04-007 ~6,020~19	*,7-4/2147483649 *  cat f%ligne 1%ligne 2
+ 003 *  024,* * 006,* echo a
+* 10~5/2 */7 *,~JAN  *,6-3 	 -x ls
+@reboot cat f%ligne 1%ligne 2
+056,	*/15 1,21 *,*/4	001 echo a
+ USER=	"q
+*/6,27-31 * 24 feb-4294967301/62,* *,FRI-5/7,wed echo a
+
+10,18 */1,~020 25,11~24 005 * a\
+25/61 * * */3	* -n ls
+*,05-42/23 09  1-19	jul-02/23,JUL-12/7, */1  cat f%ligne 1%ligne 2
+"HOME" =	/bin/ksh 
+# x
+54-52,*,37-52 23 	 */33 3,may thu * x
+* 008~10 28 Oct	002 echo \% b	00- 4~5/2,*,21 008  9~ * echo \% b
+# x
+@daily cat f%ligne 1%ligne 2
+017-2 9	29 08 SUN,*/7	cat f%ligne 1%ligne 2
+29-37 */ * 10~012,jul-006	0 echo a
+ a b    
+# x
+"CRON_TZ" =	'"q'
+38 11,2-17,* 022-9/10 foo 4-fri echo a
+@weekly echo \% b
+*/74,10-30,42-034	10-6 013~,030,*	8-may,* sun-1/1,5-01echo \% b
+*,* 5-10 006/3,11-15; 1-6/14~FRI	-n  -n ls
+056 5	9 8**/70,*,SAT~5/2	cat f%ligne 1%ligne 2
+foo-52/4 *  27-029 	 6 000~1 echo \% b
+000 *; 10 5-Nov/6 -n	echo
+ a b= "+7x" 
+56-50 020,*/57 25,19 	 */4 5-007 echo a
+003,42-55/35 */11 * Jul,*  tue echo a
+@x	
+-1~ 0,17-22 */9 */21 **	cat f%ligne 1%ligne 2
+* 18-22	*/4 MAY sat -
+	#
+"a=b"=	'  z 
+041 14 * ~,* Sun 	 echo \% b
+@reboot	echo \% b
+ CRON_TZ =	 
+ MAILTO=	"15" 
+39,46,*/58 20-12/2 *,13-2/ Jan~8* echo a
+ # * * * * * a
+* 21,18-16/47 26 2-MAY/65 2~5cat f%ligne 1%ligne 2
+@x	echo a
+
+37 * 9-23/71 *,2,* sat-MON cat f%ligne 1%ligne 2
+11~18	2,16-9 22~5/2 *,6/68  mon~5x echo a
+foo-33/3,*/8 7-22/28 */6 * * echo \% bSHELL= x 
+*,017-019 6 27--/6	Feb FRI-001/5echo \% b
+'LOGNAME'= 
+@annually	cat f%ligne 1%ligne 2
+~,31-22/77 */59,*	0 JAN ~, echo \% b
+*/33,020-043/2 6,03	002~5	6 * cat f%ligne 1%ligne 2
+02-30	* 22 7,*	004 -n 
+43~ 21,17 26,foo~5/2 */2147483649,*,2-Apr/72 *,Mon-0 cat f%ligne 1%ligne 2
+18~38 ~3 3 */69 07,*/39 cat f%ligne 1%ligne 2
+PATH  =-3 
+4294967301 */2147483649 19 * -~ cat f%ligne 1%ligne 2
+2,024-x/3 * *	* 3-000/30,*/15 cat f%ligne 1%ligne 2*/2147483649 **	6-010 Feb-NOV,007* echo \% b
+# x
+35 5/5 21-28/78 *, 007-FRI	-n ls
+045-29/68 *;	*/10 2-10,jun-010	*	echo \% b
+33 10-12,022-006/8,009~20 *  12~12 8	cat f%ligne 1%ligne 2
+03~56 018~21 	 * 	 ~09,* 5-7 echo a
+14-32/,6 6-000 99999999999,*/37 6  echo a
+43 ~15 5 002 */9 echo \% b
+PATH =	1441
+21/7 11-14 99999999999-29 ~ 005 echo \% b
+PATH =+7x z 
+ =a=b
+ CRON_TZ = a b   
+* 10-15 13,* * THU; -n 
+-15~15-21 * */9,Nov 5x	echo a
+ CRON_TZ ='q' 
+27 */9 2-11/8,3,*	,*/36 *,* -n ls
+-~27 6~12; -,15 */4,*/9, 06 -n ls
+34 *,19/69, 11 sep,* */33 echo \% b
+	#
+01	*/6,*,*	*/2147483649 * 7-Mon/2 echo a
+@midnight echo \% b
+20 * 05 *,02,* 5-6  a\
+*	* 024 *,*/5	*	echo a
+ é 011 25-003 	 * FRI-005/6 echo a
+@Hourly	echo a
+PATH = 15 
+* * 4 jun	** echo a
+* 	 * * */9	2~5/2 
+'HOME' ="q 
+ */2	*/1 14 jan~7 *echo a
+PATH ="q
+ LOGNAME  =	a b  
+@daily 
+PATH=	'q'
+39,*/37 7 *	Feb,* 5  echo a
+@daily	echo a
+30,*,36 12 14-8 *4 	 cat f%ligne 1%ligne 2
+	* *,1	* ~10 05 echo a
+41 	 2,* 15 03 	 03,000-sun,foo echo a
+-~ *  29-10/0 10-02/2,08 */5,2-03/3 cat f%ligne 1%ligne 2
+*/1, 18 29-14 * 4-Sun	echo \% b
+* 012-7 4~007*/60,* MON,05-3 a\
+# x
+*,17 */55,23-foo/5,*/6 26~0306-13,*,* * *
+57-x, 4,~24 008-24	mar~2 * echo \% b
+"SHELL" =	'x z
+056 *,*/,22 */4,* 007-11/1  2-1 echo a
+@hourly	echo a
+
+*/65 *,*/70,	0 * 05-006 cat f%ligne 1%ligne 2
+*/17 * 26-28/7,20-9/2 * 07/2147483649 cat f%ligne 1%ligne 2
+46-32/5 015-6 28 *,*,10 	 06	echo a
+*	4,*,*  026-004,* 7	Tue-SUN/19,* cat f%ligne 1%ligne 2
+55	*,9	*; 1 06 -
+RANDOM_DELAY=	 
+  = a=b
+   
+* 01	16 *,01 -n	echo
+@Hourly -n ls
+47  017-3; * *,*/30 4-4	echo a
+ * -,008 	 *	*,5-6,1-012/4 5-3/2	-n ls
+ 'CRON_TZ'  = /bin/ksh
+	#
+RANDOM_DELAY= ''q''
+-24-38/17	~,*,é/62* 24-015,*,* 002 ~echo a
+-13~5/2  11~  019 Jul,11,7-Nov 005~7 -n	echo
+@x	echo a
+*/46 1-05	9~9 011,008 005-5x/55,*	cat f%ligne 1%ligne 2
+ a b=	
+* 	 21	*; 007	0*  echo a
+@annually echo \% b
+ *,* *,é-01/8,21-18/	*	jul */2 cat f%ligne 1%ligne 2
+
+@Hourly echo a
+	#
+*	3 * 10~5/2,2 sat~5/2,wed~, echo \% b
+-@yearly * x
+22,013 19~0 15~5/2,22	5,02 05,2-6 echo \% b
+ a=b=	x
+-1-5x,4294967301 018 29,10 */2	THU	-n  -n ls
+@daily cat f%ligne 1%ligne 2
+48-44/100-24/3,07-6/6  15-7/5,9-008/40 8 *, echo a
+USER =15 
+'CRON_TZ' = '1441' 
+	#
+12-57/0  4 *,12-19/4,*/9 05,*,Jun~002	wed~3,*	echo \% b
+56-27	12,*,002-15 	 13 dec-002/5 	 7/4 é ü
+@x echo a
+ x * 31 8-12 */  -n ls
+*,45-17 22 * *	-1~5/2 cat f%ligne 1%ligne 2
+@reboot	echo \% b
+
+46-29,*/4 */20 021/5 9 3  cat f%ligne 1%ligne 2
+*,12,-1 21,* *,* *,11,* 7,*	echo \% b
+53 	 * 14-18 *,* 4294967301; echo \% b
+49-24 */45 27~024	Apr-Nov 00-03 cat f%ligne 1%ligne 2
+-@reboot echo \% b
+11-44 20-003 13-017/80 * *,07-006 *
+-9-48,--22/53 */22 0 6 * echo a
+'HOME'= 'q'
+ 47-34/3,*  003 * * 000 echo \% b
+ a=b=	'+7x'
+*/8,32* é;	06-31 	 10-001/25 6-TUE/58 
+*	* 006 * x 
+58; 0  03-15/12 é-1,8,*/1* * echo \% b
+* * *,11-026/23 *,Dec,7~  * echo a
+ A=	=
+@midnight  echo a
+50 * *,001 *	1,Sun~ -n 
+*/3 005  * *,05,02 1 echo a
+ 'RANDOM_DELAY'  == 
+ */4  */11 013 	 * *,6-Tue/2 echo \% b
+* 21 *,*,028	05-010,04~2 *,2,sun-7 echo a
+RANDOM_DELAY  =+7x
+@reboot -n ls
+054-38/8	* *,0-18,*	008-6/11 	 1 echo a
+*,* *  * 1-05  */2  echo \% b
+ ='=' 
+ # * * * * * a
+a b= '15' 
+'SHELL'=a=b z 
+
+-30-21/8 */0,*/64,017-003 *,019 012~ * 	 echo a
+-53-60 	 *,14 025 *,Mar,4-007/3 6-sat -n 
+24~  5,*/29,* */18	003 	 * 	 a\
+* */7 * *;	cat f%ligne 1%ligne 2
+@weekly	echo \% b
+ SHELL  =	15
+*/3 023~06 017-17	8-aug/8,004  */2 echo a
+14-021,52 6 echo a
+ "MAILTO"=	/bin/ksh 
+21-48/3 * 5/6 *;  * cat f%ligne 1%ligne 2
+-13,35-17	*/2,foo 	 32-9 dec-6/1,2-003,12 */1,*/49,2 echo \% b
+ CRON_TZ  =	-3
+023 --8,24-16/5 10-14 Mar~08 * echo \% b
+   
+-*/79 * 18-3 7,*/6,009-5/1 sun~wed echo \% b
+13 	 -~002	5-21/6 * 04~5/2,mon-000/0,* -n ls
+ 'HOME' = 
+*,034 8-004 echo a
+*,~1,34 19 	 * *,* *,WED; echo \% b
+@daily echo a
+@Hourly -n ls
+5x,32 5-21/7 31 */64 *,~ -n ls
+   
+ 'USER'=/bin/ksh 
+ "LOGNAME"  = -3
+ # * * * * * a
+9-36 *,8-06/13,22~9 	 31~01,10,09-  12 -x ls
+51,*/9*	23/52 29~28	001 7	cat f%ligne 1%ligne 2
+A= 
+@Hourly cat f%ligne 1%ligne 2
+-@Hourly echo a
+*/52 00-19 */75 10 3,8-007/2 echo a
+'MAILTO' =	"q# x
+ # * * * * * a
+  =	"q
+*/22 * 013-19/2 *,11-02/15 03-SUN/9 -n ls
+*/7,53,* 21,*/3 6 *	002 echo \% b
+21	*/15	06 * echo a
+ # * * * * * a
+* 19-00 * NOV Sun-Wed cat f%ligne 1%ligne 2
+*  *,*,*/52 *,26-017/39 */,*/20 	 *,* echo \% b
+
+@annually	cat f%ligne 1%ligne 2
+PATH  = 1441
+37 009~4	12,* OCT-é,3-7 */13,99999999999,5~5/2 echo \% b
+50-20,033,13* 04,6 * 10-05 * cat f%ligne 1%ligne 2
+25 **	6~1 006-4/1 echo a
+* 014~,*,017 *,*/76 Mar-6/24,  4-5,*,~ echo \% b
+@annually	 x 
+
+*	21,22 8~5/2,011-025  12,*,12 7,* echo a
+*/,37	19~2 * 01-1/70,*/71,010~5 3-SAT -x ls
+018	~11 029~13  6-JUL */58	*
+ 'SHELL'	 
+*,11 002 * */41 7-Sun/31 echo \% b
+17~27 22-02 14 mar	*	echo \% b
+ 'a b' = 'a b  
+22 021 31-23,15 11-4294967301 *
+# x
+-49 017-013,15	*	10-11/2147483649; Mon/7 cat f%ligne 1%ligne 2
+* é,007-14 * 3-12 Sun~4	echo \% b
+* *,*/2 */3,*	JAN-004/29,*,* 7-004,4~5,002  x 
+ 'PATH'  = "" 
+@hourly echo a
+49-019/64 2-019,* */8	*	0-SUN,* cat f%ligne 1%ligne 2
+52,7-17 foo-15 * 9-010,*,13	6  * x
+ 25 9,015/52 	 */31,* 	 9,~1  3~fri echo \% b
+
+56 * 	 6-7/7,029 * */7 echo a
+"CRON_TZ"  =x
+@monthly echo a
+@Hourly echo a
+foo-005 08 *,11 * *,Sun-05,Sun echo a
+@weekly a\
+33, 22028-5 *,* * a\
+@reboot echo a
+* *,22,21-19/8 2,* * */8 echo \% b
+35 2  */9	*/71 * 	 echo \% b
+** * 18/14 jan  * echo \% b
+*,*,*	*1-005 -,Apr	fri	echo a
+*/5,* 1,0	*/0,9 001 000~5/2,* echo a
+34,36-21/70	4294967301,006 14-15 Nov,2 4-006 echo \% b
+ 'A'  =' '
+@hourly -n	echo
+ HOME= '='
+*/2, 	 *,*,* 28 8, *  echo a
+-24-06, */43 031-001/0 * * echo \% b
+ CRON_TZ  ='+7x'
+-@midnight	echo \% b
+a=b= = 
+# x
+* 018-14 3 * cat f%ligne 1%ligne 2
+	#
+*; 015,*,14 04-13 NOV-11 */5 echo a
+@daily echo a
+	22-40,~00 012-10 * 5,~012 * echo a
+* * *	1 */0 cat f%ligne 1%ligne 2
+42~5/2 22 21,*,17 */15 ~	echo \% b
+9-032 */ *,* oct-6,12-6/1 */74	*
+* 009,13  9-5,010-31 jul,5 */63,*  cat f%ligne 1%ligne 2
+016,~18 020	*,5~20*	*/6 	 * cat f%ligne 1%ligne 2
+@weekly echo a
+@weekly	cat f%ligne 1%ligne 2
+59,*,44 009-015	* */40,* * echo \% b
+ 53~41,30 */3  28,09-21/0 *	~	-n ls
+-@Hourly 	 echo \% b
+-@dailycat f%ligne 1%ligne 2
+'SHELL'  =-3 
+*/6,49,* *	26-12,16-16/7	*/3,may~6 */,*,000~ echo a
+*,47-4	014~5/2,* ~ * 6/13 é ü
+* 2-07 26 5 	 006-7 cat f%ligne 1%ligne 2
+28,*/59,~21 18 a\
+*/1 011-23 *,25~5/2 * 00  echo \% b
+	*/9,36	6/ 22-14	10Sun~004	
+ 'USER' =	'x'
+ 004	*,x-16/5,-1-23/7	24-023/4 09-05,*/1* * 
+036-26,35,*/15; */4,13~011,* 014-27/3 MAY WED,003~2	echo a
+27,21 7-023/61 14-11/18,*	8,x-12  * a\
+ A =	'1440'
+* /7  15,*,17 	 feb FRI-7,x-05/7 é ü
+* * 20-26/79,5x,24 Jan 06,5- cat f%ligne 1%ligne 2
+*,034,033~56 8	*/38 	 é,x,10	* echo a
+46,*,* 004~5/2,* 6 6-JAN 02~3 -nls
+24-23 	 */3,23~99999999999,	echo \% b
+5-19/7	6, *,005-5* *, */5 -n ls
+*/9  */6 31 7 */29,*/2	echo \% b
+* 2 21-4/9	* sun -n	echo
+ 'a b' =
+@Hourly -n ls
+é-11/8 001,8-18*,15-011 * * echo a
+-@hourly	cat f%ligne 1%ligne 2
+-* 003~5/2 * 06~,*/51	0,Sun -n ls
+* 22~ *,17,06~26002~4294967301 cat f%ligne 1%ligne 2
+*,10	12-5/ 15 * 7 * x
+011	21 *,26-16,* Jan~ -
+9	-1-012/13*	*/75 * */4 
+# x
+@hourly echo a
+52,34 	 15*/50 */2 THU,* -n 
+* *,* * 03 */4 -n ls
+*,34,* *  27~5/2,*/5 jan *,MON*	cat f%ligne 1%ligne 2
+ a=b =	'q' 
+# x
+@midnight  é ü
+PATH = 1441 
+-1 6-1 17,005~015 13~sep * echo a
+20 10 5-015  FEB-8/9	* echo a
+ # * * * * * a
+39 2~5/2 *	* 	 6 cat f%ligne 1%ligne 2
+*  011 3 11,7~00-FRI,01-6/8 -n ls
+57,* 8	25,001,** AUG-3/3 fri-0/4 echo a
+ A= 1440
+	#
+
+5~053 1-13/6 *,	* 7,07-foo/8,04 echo a
+*/19 * 13~ *,001 fri echo a
+ *	*	~31,15 ~Feb 	 FRI-006 *
+21 *,23-007/5 	 17 * * cat f%ligne 1%ligne 2
+34-024/7 008,* */6,*	*/2 * -nls
+36-29	0	*	* FRI,* echo \% b
+@annually * x
+'A'= a b  
+58/2147483649,* 18 *,*Jun mon-04/ echo a
+SHELL  =-3
+	#
+ LOGNAME  =
+25,52-34,033 é  003*/24 echo \% b
+*/4 005 */73	Mar,*/20 001~0 cat f%ligne 1%ligne 2
+~,36-19,*/28 	 16 *,30-2/46  */5 4~ -n ls
+HOME =   
+	#
+@yearly  echo a
+ USER=144043-42	08 26-2/3,* *,3-6,4 05-07 echo a
+SHELL = '-3 z
+*/9  010-13,* ~20 JUL/3 * cat f%ligne 1%ligne 2
+* 	 *; 013,19-27/1  *FRI~  cat f%ligne 1%ligne 2
+56,41-30,*/75 000-13/6* *  1-Fri,sun,SUN~Mon -n ls
+-046-45 23,07  20~ *,*/2147483649 2-05,wed cat f%ligne 1%ligne 2
+*/79,43,028-006/39 21 5 * 05~sun,x	echo a
+ *,31-21,* ~002* Feb;	Sat-3	echo \% b
+40,024,*, 000 * * 05-Sun/2 -n ls
+RANDOM_DELAY=	'q' 
+	39-5x 	 *,*/3 *,9 003-Dec 003	echo a
+20,* *,18 27-006 7-APR 006-002,SUN~5/2 echo a
+CRON_TZ =	
+20-6,é~40 22,* * *,	6-sun,04 cat f%ligne 1%ligne 2
+@midnight-x ls
+58-4294967301/6,03-5x,58--/27 * cat f%ligne 1%ligne 2
+ "LOGNAME" =	"'q'"
+* 7 007-029 10-JUN * echo a
+PATH = "-3" 
+USER= = 
+45-32	1-007/5 020 07-NOV 003 cat f%ligne 1%ligne 2
+SHELL=/bin/ksh 
+# x
+
+ MAILTO='q' 
+1~37 19 */9 * 7 	 -n  -n ls
+028-46,0,12-41 *,16-013,*	*,*  7~JUL echo a
+041,53,15 5~9 019-8 */1 0, -n ls
+21-51/35,035  00,*,21 19,7~008 009 005 	 echo \% b
+-@reboot echo a
+*	~ * *; 5-7/59 echo a
+SHELL=	"a=b"
+* 4~17	echo \% b
+ 041-013  * 31; *,* 	 Wed * x
+ "a b"  =	a b   
+5/33 	 *  *,5x~003  Nov-Sep; -n ls
+50~5/2,51 13 010,8-21/9 	 * */0 	 echo a
+@midnight echo a017,35--1/1,50-28 18	~002	Mar~ 04	cat f%ligne 1%ligne 2
+   
+46 * 03-6 *,FEB/9 0-2/53 é ü
+@weekly 	 echo \% b
+ 'a b' = "-3"
+035-7 12-3/0,* 	 * Mar-4,* 4-0 echo \% b
+*/1 02-15 *	mar * echo \% b
+23 ~ 16 * 00-2 echo \% b
+53-30	12-011/65 29-21/; 5,~7,MAR~0 *  x 
+28-035 1-20,* * *,~*/71 echo \% b
+PATH  ="q
+	#
+@weekly cat f%ligne 1%ligne 2
+-*,42-36/2147483649 *,* 14~5/2 JAN-12,2 thu-001  x 
+'MAILTO' = " " 
+36 * 21 é 2-5,001,*/4 cat f%ligne 1%ligne 2
+ 053 *,*,12- 25~14	* FRI-Sun/5,*/71,04-THU echo a
+* 10,*,11-05 4294967301-04 01,*/4*	5-04	-n	echo
+ 014 012-08/2 */42 * 7 cat f%ligne 1%ligne 2
+@daily  echo a
+16 	 *,*,003~001 015-008	3-2 	 * x
+*/5 13,* */6 */,*	*/2  echo \% b
+* */1 */3 */ cat f%ligne 1%ligne 2
+*; */55,* *  *	Sun-99999999999/1 echo a
+-*	003 	 5-024,*,* * 4,3/2147483649,~sun -n ls
+
+@daily echo a
+
+-@annually -x ls
+ 015; 017-15 APR,*,* 003-01,-,* é ü
+*/10 020	*,*/8 */0; */5 é ü
+ "SHELL"  ='q' 
+44~014 4294967301-06/9,* */9,28-29,5~0 *	06-007,*	*/2,* *	29,*  01~00 cat f%ligne 1%ligne 2
+033/522-19 ~	1,01-1,NOV~ 000 	 echo a
+-003,18-33,*/61  020	*/9 007-11, 0	echo a
+@reboot echo \% b
+*,8 * 1-15/5* *,*/7  */28 -x ls
+ RANDOM_DELAY  =	15 
+   
+* 1, *,* * echo a
+ "a b"= '"q'
+@x * x
+24-27 */52 * 08,Jun~7,1-12/8 7,004 -n ls
+1315~10 11 3-Jul fri-6 a\
+*/5 07 * 	 3-x,Nov-AUG/1 3,05-SUN,6  -n ls
+ # * * * * * a
+ PATH = /bin/ksh
+ =""q" 
+45-54,34	* *	* * cat f%ligne 1%ligne 2
+0* 	 31 *	007-003cat f%ligne 1%ligne 2
+"a b" =	'15' 
+* 8-021; *,* *,* 	 02-0/0,4~SAT echo \% b
+-,*,99999999999 * 25~20,006~5/2,x*	12-12/2,2-008,* * echo a
+34* 	 2	*,*/3 ~9  Tue,fri echo a
+@Hourly 
+ a=b = 
+12~5/2 005 32 dec ~ cat f%ligne 1%ligne 2
+@weeklyecho a
+*/8,50~ ~ * sep * 	 -n ls
+005-04 	 07-0 * *,*,~ */2147483649  echo a
+a b =	
+
+*/6 21 22 *	echo a
+*,6-52 */43 20-8/2  12 1 *
+"HOME"=	' '
+ "a b"  =	1441
+016-3,21-44/63,49-03/2	*/73 30-27,*,*/37	01-Nov	echo a
+~,* 15-é/2147483649 001	*/8 **	echo a
+*,42 17 27 5-6 sun-6 echo \% b
+1-53/44,*,é-4294967301/6 *,*/67 cat f%ligne 1%ligne 2
+RANDOM_DELAY='1440'
+A ='/bin/ksh'
+a=b  =	1441
+ 059 ~3;	5x~ * 3-006,*,-1 cat f%ligne 1%ligne 2
+ *  */ * */57 	 00-Sun echo a
+* 	 15~4 *,30/13  5x~APR  */5 echo \% b
+  ='='
+52~ * 16 Feb,Apr 7-MON,007~é cat f%ligne 1%ligne 2
+ "CRON_TZ"  =	a=b
+@yearly echo \% b
+-14 *,* 24/ 07-Dec/68 8~,00-02,*/9 echo \% b
+@reboot -n ls
+*,*/4 013 4-/25  Jun fri-06 cat f%ligne 1%ligne 2
+*/6 5	27-027/ 003-Dec 007-3 echo a
+52~5/2 * 16-07/3,*,	*,*,009-9/6 1 cat f%ligne 1%ligne 2
+*  *,*/42 26-14/1,*,0 	 *,4,006-JAN 5 
+*/7,*,*/5 14, * 8-01/26,MAY-Jul, * echo a
+ 'MAILTO'  =   
+"RANDOM_DELAY"   ''
+ 5x 3-14 * * * cat f%ligne 1%ligne 2
+ 'PATH'  ="/bin/ksh z
+ 'PATH' = "'q'"
+* 3-8/7 25 *,*,7-001/5 007-THU/3* cat f%ligne 1%ligne 2
+35~5/2	010-18/6 002 	 2,4 07-1,WED,* echo \% b
+ 043,037-009 9-21 */9	0-APR/9 SAT-00 cat f%ligne 1%ligne 2
+a=b= "1441"
+21-34/1,*/5 * 10,23,*  07 4/5,05 -n ls
+
+043-58 ~7 	 16-1 *,* ~Sun  -n ls
+057 * * * *,*	cat f%ligne 1%ligne 2
+1 14-20 *,007 * 	 *,*/5 cat f%ligne 1%ligne 2
+ PATH=a b  
+ 'PATH' =	'x'
+*/0,*,23-10 */3 17-30,1  jan 004 echo \% b
+@midnight cat f%ligne 1%ligne 2
+   
+ *,*,20-27/69 10-2,22 * é-0/36 * echo \% b
+*,14~010 */79 	 4294967301-31	12	*/8,  cat f%ligne 1%ligne 2
+-38-049/4 15,4  14 3-005,* * echo \% b
+33,--99999999999 3 *,* 007/7 	 */6 cat f%ligne 1%ligne 2
+-@daily cat f%ligne 1%ligne 2
+a=b=	=
+33-48 9-022/6 * May 1 echo \% b
+* 16-0,20-014 7 03,*	cat f%ligne 1%ligne 2
+006-8 */2  020-18/2  * 007-wed,*,5-SAT echo \% b
+*	* 30 Jun echo \% b
+*,3	02 10	*,*,08/77 *	echo \% b
+52* */5 	 003;	7 cat f%ligne 1%ligne 2
+41; 23-23/8 - 11 wed-004/5 cat f%ligne 1%ligne 2
+047-28/5 * 008,*  * SUN echo \% b
+*; * 13 06	02-5 -n	echo
+@midnight -n ls
+*,11-045/8 0 01 * é-mon 	 cat f%ligne 1%ligne 2
+
+028 * 06-7 MAR,** * cat f%ligne 1%ligne 2
+-1~59 14 echo \% b
+ */66,* 7 27,*/73,* 10 *	cat f%ligne 1%ligne 2
+'A' = '"q'
+21,*/2,55 005 28  *,*,4	* echo a
+* * *,023-4 1 4-2, * x
+50,*  016	* 6-006/47 Sat echo \% b
+@yearly echo a
+~,58,7 * *,028 	 09; *	-n 
+45	9-10 * * 5,0,* -n	echo
+	** *; *  5 thu-03/9 echo a
+
+-053~30; 13-6/52 20 6~05* 	 *	echo \% b
+* 12 	 4-009 AUG-99999999999 	 *,4-00/5,* cat f%ligne 1%ligne 2
+-@annually -n  -n ls
+ */6 016	** ~  -n ls
+4294967301 */12 027 AUG-4 0-sat 	 
+*,13,09 022 ** 06-- */1,003 cat f%ligne 1%ligne 2
+60 3/7 * *  005 echo \% b
+@Hourly cat f%ligne 1%ligne 2
+4 004 foo/10  5 */2,007-3/61 echo \% b
+ SHELL  ="=" 
+25 3-002 6-17/62 2 Tue cat f%ligne 1%ligne 2
+RANDOM_DELAY==
+52 * 017 *,*/1 2,* cat f%ligne 1%ligne 2
+-00 */0 *Jun	*/79 *
+50 20 */6 Aug Sat echo \% b
+5,015	2218,06-27/64 8-Jul Mon echo \% b
+'MAILTO'  ='a b  ' 
+*/0 4,*/41,* 26,28,*/20	99999999999 *,*/8,005-6/3 echo \% b
+54-7,40 	 * */6,* 4 */50 echo \% b
+02,019 *,*,009-18/ * */5,x Thu	echo \% b
+*/9 022-5	* 02~5/2 4	echo a
+-4294967301 */53,12-0 * mar-09/33 1-005 cat f%ligne 1%ligne 2
+58 */5,23 18~024 01~9 */1 echo \% b
+*	006 99999999999-3 * *,* echo \% b
+* 10~5/2 25-15/1,* jan-Jul/72 ~ echo \% b
+23,42-41 * 26 */7 4-SAT 	 -nls
+@reboot cat f%ligne 1%ligne 2
+*/1	17,1,* *,007,28-027 *	4-2 cat f%ligne 1%ligne 2
+009~58	1 ~ 03  005 echo \% b
+
+-@Hourly	echo a
+39-38 * 9,	* 003-0,4-1	echo a
+LOGNAME  =	'='
+""=	
+	#
+	* ~013 *,25 1  -n ls
+-@reboot	cat f%ligne 1%ligne 2
+	46,53-42 15-20/2147483649  4294967301 	 Dec-10,007 003,*,* echo \% b
+009-32  */2147483649,20 21~5/2 3 *  
+	#
+	#
+PATH=/bin/ksh
+*/6,*/20 */48  */0	11-10 * cat f%ligne 1%ligne 2
+5-004/30 * * 0,Jan-3 * echo a
+	*,5x 22~003,20~,*/3 25-28 may-11/9 	 0-8/44,*/34,~ echo \% b
+*/30;	017-20/2147483649 *	~03 *	echo \% b
+ 033-39,20 * 	 007-24/4	8 7-006/5,*/9 echo \% b
+3~010,~ * 17~24 01-6 05-7,*   x 
+@monthly echo a
+ LOGNAME  =	=
+ "a=b"  = /bin/ksh 
+18 *,*,*/54  * */7 03-04/23,FRI-01,*  -x ls
+@Hourly -
+58,*	*,16,23-19/16 *,16-30,* 2-Feb/6 * cat f%ligne 1%ligne 2
+39-04/8*	28,15,12  FEB-8	*,0-7/26* echo \% b
+52 20-23/25 15-4,*/1, *,*,2 Sun,Sat-sun,2 echo \% b
+-*	05~5/2,	9 */5 -1/2147483649 echo \% b
+10 *,6-17 *,* 10/5*  * cat f%ligne 1%ligne 2
+'LOGNAME' = 'q'
+051-04,19-20 15	10 10~5/2 	 7 	 echo \% b
+* * *,~05,25~7 * 1 cat f%ligne 1%ligne 2
+@x -n ls
+ SHELL= =
+* 22~23 019-10,*/9	*/8  */6 cat f%ligne 1%ligne 2
+41* 16,19 * */8,*,JUL-8 	 echo \% b
+* 22,*/3,*	,11~3 *, ** echo \% b
+50	é 16	07~,*,*/53 0~THU *
+* 5x-6, */0	10 echo a
+45 * 1-29/0 05,5 01/54,Sat-Thu echo \% b
+* 13 * 9 fri-sun,WED,*/5 cat f%ligne 1%ligne 2
+17-17,20-26,44~ 6 07 */3 006,3 echo \% b
+	#
+@daily echo a
+58-24,044,*	001-012,* 03 * 00 	 echo \% b
+30 1,*/4	7-9/5 9-sep 007 echo a
+
+ USER ==	1440 
+@midnight echo \% b
+**,* 6-26/6 *	001 cat f%ligne 1%ligne 2
+# x
+-*,~15 * 004-16 2,AUG-Jun,002 4 cat f%ligne 1%ligne 2
+35,*,13 14,15~ 030/51,030 *	*,*/36,* echo a
+051-051 10/1,12~14,23 22 * 02 cat f%ligne 1%ligne 2
+016~44	* 6-21 *  6 echo a
+26-049/4,*	21-13/26 11~5/2 */4 * echo a
+57 */0  17	Sep~	TUE/8* echo \% b
+25, 04-010* * 1-jul/8,*/68 Tue,2-7 echo \% b
+''  =15
+13,*/69 *,*/7 9  */7 006	echo \% b
+ 44-15,*/12 2 20-foo/9	*/13 02/10 echo \% b
+54/5 8 */2147483649 ~09; tue~005  -n ls
+"A"= -3 
+-4294967301* * 19,0 Nov 5,*/50 echo a
+'CRON_TZ'  =" " 
+* 0,* 18,011,*/ 6-Jun/4 THU echo a
+   ="15"
+*;	*	10-25, */5 Sun	echo a
+ USER ="a=b" 
+ RANDOM_DELAY=a=b 5 *,x,023 *,018~5/2 FEB-Nov x~,01-5 cat f%ligne 1%ligne 2
+52-21 21,* 14-24 10-5/1,*/5 ~SUN -n ls
+PATH  =15 033/2 * 1	*/1*tue-5/4 echo a
+@Hourly	-n ls
+36 16-5/24 */9 02 ~ echo \% b
+PATH="/bin/ksh"
+# x
+@monthly echo \% b
+ 'SHELL' =	= 
+ HOME ="1440" 
+044	008,11,17-02/3  21 *  * echo a
+@reboot echo a
+'LOGNAME'  = a=b
+@monthly echo a
+23 */6 * 06-7/6  cat f%ligne 1%ligne 2
+15~002 * */5,*,20 *,3-oct/8,11 * echo \% b
+29 * * 10-9 005-0 -n 
+* */58 10 10~,* 002-SUN,003~1 echo a
+-33 17-20/,09-9/8,03-01 */2 6,0/2,* * cat f%ligne 1%ligne 2
+   
+SHELL="a=b"
+*/1  */8,*	5-13,27	*,*,04~5/2 05~THU 	 echo \% b
+@monthly echo a
+* 9 */ * *,SUN  echo \% b
+ # * * * * * a
+12,* ~9 2 10~5/2  mon cat f%ligne 1%ligne 2
+@yearly cat f%ligne 1%ligne 2
+020 */3 11	*/26 006,* cat f%ligne 1%ligne 2
+a=b =	""q"
+	33-031,*/3	19-3 	 * 1~Oct, 3-006/ -n ls
+ A = +7x 
+022	*/8	11~  * 0 echo a
+-040,*,*/4 23,4-18 16,12-12/3 *  ~ echo a
+@monthly a\
+* 13 * 005 007-01,Sun~é,00~ echo a
+* * 30-6 *,mar 7,*,5	echo a
+29-57/2147483649,*/3 *,6	* 1-006 *,* echo \% b
+-~58 ~ 28-26,- * *,*,000, -n 'LOGNAME' = =
+ 14 20 07,* 8-10,010,*/10 Sun echo a
+*/26 6-000 * *  7 echo a
+ 013~,043-3	011;	* * 1-02 cat f%ligne 1%ligne 2
+	#
+ 3,022-11,99999999999-52, *	03-29,30-21	10-mar/61,*MON~  cat f%ligne 1%ligne 2
+'PATH'=	'15'
+10	5-13 15	dec-JUL * -n ls
+*,*	*/36,15 15 */35 * a\
+*/19,*  *  25~5/2 é-2/9,7-Mar,7 *,Mon~2,5-SUN/10  echo \% b
+ a=b=1441 
+	#
+* 8 06-10 6	* cat f%ligne 1%ligne 2
+52~5/2,-29,35	*/29 006-016 	 may 003-sat/6 cat f%ligne 1%ligne 2
+*/75* * * *	3-05echo \% b
+RANDOM_DELAY=	=
+-@reboot echo a
+7~5/2 */6* 27,* 	 */3 004 cat f%ligne 1%ligne 2
+-** x 6 3-002/4 2,6,04  echo \% b
+002-035 4-19/2147483649,*	*/9; * *,~ echo a
+* é 17-07/64 * 05 echo a
+* ~,2,03	*/33 *	*  x 
+43,*/62 *,*,17* 14 1-005 */7,THU 	 echo a
+*,* 12	* * 1~000  cat f%ligne 1%ligne 2
+~ 006-004	13~08,*  4-JUN */75  cat f%ligne 1%ligne 2
+23,*/	020-3 ~020	~,*/7 Sat-01,sun-4/50 cat f%ligne 1%ligne 2-@x echo \% b
+'MAILTO'  = 15 
+* *,16~2,009 ~19,23,1-5 10	4-6 cat f%ligne 1%ligne 2
+-@Hourly echo a
+00-32/ 017,* *  010,* -1	echo \% b
+*,40,29-43 */5,008~7 31-002 May,11~006 002	 x 
+A =	/bin/ksh
+*/5,33~5/2,018 005-0 4294967301-27/59	5 tue -n ls
+ 'MAILTO'= a b  
+009-12/21,020,16 09	* 	 12,*/2147483649 TUE-3/74,x~Mon,*/64  -x ls
+~ 0 	 */9 11 003-4 echo \% b
+@hourly echo \% b
+* *;  * * 5 cat f%ligne 1%ligne 2
+*/8 * é-16/2 *,07 */8 cat f%ligne 1%ligne 2
+	#
+ A  =	= z
+~ 2-0/6 *,2,23-30 *,* */1 -x ls
+ HOME  "q
+24-009,* 004-foo/63	10 1 	 004 echo a
+# x
+1423-19/3 24	* 7	-n ls
+@daily -n 
+*	12	6 * */13 echo \% b
+ "HOME"= =
+* * 28-06/24,1,20~016 04-5/7 6,06-sun/6,~tue echo a
+29~40 	 17-12/626~15 1,10,009 Mon~5/2,*,* -n ls
+ # * * * * * a
+ 41-36,41 *,018,*25	12 wed-thu echo \% b
+29-0 023-005 	 21 *  */58,*/3 cat f%ligne 1%ligne 2
+ HOME  =	'1440'
+019 12-01 26 10 * 	 cat f%ligne 1%ligne 2
+14,7-34 ~,4294967301/17  27-20/13 4 5	echo a
+* *,8* */68 11-06 Sat  echo \% b
+52,*/59,*	01-015/72,*,12	*/28,~99999999999 DEC	*/51,  x 
+a b  = =
+* 10,*/7 echo \% b
+"a b" =	"q
+* *  * * 1 echo \% b
+5	1-17/59 13-15/1 9~nov 002 echo \% b
+-@annually echo a
+PATH =1441
+*	20 * *4~5/2 echo a
+-@x echo a
+*;	5-09/2147483649	*,* *,*  */6 * x
+*,*/1	*/63 */,foo~13 	 *,* 00 echo \% b
+ a b 	"q 
+	*,5-32/1 019 cat f%ligne 1%ligne 2
+46 13,004* */13 Feb~MAY	* cat f%ligne 1%ligne 2
+-@monthly -n ls
+-@weekly cat f%ligne 1%ligne 2
+"SHELL"=	1441
+RANDOM_DELAY  = '+7x' 
+   
+29-28,*/ 021 30~02 011-MAY,*,* */7; cat f%ligne 1%ligne 2*05 27,*/7 11-3 * cat f%ligne 1%ligne 2
+18 */30 * 09 4 echo \% b
+ # * * * * * a

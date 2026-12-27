@@ -18,10 +18,10 @@ mod mot_de_passe;
 mod registre;
 
 pub use coffre::{Cles, Code};
-pub use etat::{nom_valide, Action, Compte, Etat, Evenement, Groupe, Statut, DUREE_DEFAUT, DUREE_MAX, EVENEMENTS_MAX, GROUPES_MAX, NOM_MAX, UTILISATEURS_MAX};
+pub use etat::{nom_valide, Action, Compte, Etat, Evenement, Groupe, Statut, DUREE_DEFAUT, DUREE_MAX, EVENEMENTS_MAX, GROUPES_MAX, NOM_MAX, TABLE_MAX, TABLES_MAX, UTILISATEURS_MAX};
 pub use magasin::{image_vierge, lire, Lu, Support, EMPLACEMENT};
 pub use mot_de_passe::{Cout, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN};
-pub use registre::{Etape, Identite, Jeton, Registre, Renouvellement, Sources, SESSIONS_MAX};
+pub use registre::{Etape, Identite, Jeton, Planifie, Registre, Renouvellement, Sources, SESSIONS_MAX};
 
 pub type Id = [u8; 16];
 
@@ -40,6 +40,8 @@ pub enum Refus {
     /// Dernier administrateur, ou groupe encore principal d'un compte.
     EnUsage,
     Plein,
+    /// Ce compte n'a pas de table crontab.
+    SansTable,
     Memoire,
     /// Le support n'a jamais été préparé pour des comptes.
     NonPrepare,

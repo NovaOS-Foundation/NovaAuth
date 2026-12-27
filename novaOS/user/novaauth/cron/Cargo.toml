@@ -1,0 +1,11 @@
+[package]
+name = "novaos-cron"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Tables crontab et horloge de cron, au format de cronie."
+
+[workspace]
+
+[dependencies]
