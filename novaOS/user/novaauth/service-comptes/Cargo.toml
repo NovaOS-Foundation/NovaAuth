@@ -1,0 +1,35 @@
+[package]
+name = "novaos-service-comptes"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Service des comptes d'un PC, hors du noyau."
+
+[workspace]
+
+[[bin]]
+name = "comptes"
+path = "main.rs"
+test = false
+
+[dependencies]
+novaos-comptes = { path = "../comptes" }
+dlmalloc = "0.2.14"
+spin = { version = "0.9.9", default-features = false, features = ["spin_mutex", "mutex"] }
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
+
+[profile.release]
+panic = "abort"
+overflow-checks = true
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+
+# Un mot de passe coûte 64 Mio et trois passes : le calcul doit rester court.
+[profile.release.package.argon2]
+opt-level = 3
+
+[profile.release.package.blake2]
+opt-level = 3

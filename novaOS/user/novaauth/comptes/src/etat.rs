@@ -1,0 +1,284 @@
+// SPDX-License-Identifier: MIT
+//! Contenu du registre et son codage : longueurs explicites, petit-boutiste,
+//! toute incohérence refusée à la lecture.
+use crate::{Id, Refus, Resultat, mot_de_passe::{Cout, Empreinte}};
+use alloc::{collections::VecDeque, string::String, vec::Vec};
+
+pub const NOM_MAX: usize = 32;
+/// Suppressions comprises : l'identifiant d'un compte supprimé n'est jamais repris.
+pub const UTILISATEURS_MAX: usize = 64;
+pub const GROUPES_MAX: usize = 64;
+/// Au-delà, le plus ancien évènement est retiré ; `premier` dit combien l'ont été.
+pub const EVENEMENTS_MAX: usize = 256;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Statut {
+    Actif = 1,
+    Suspendu = 2,
+    /// Tombe : garde l'identifiant, sans mot de passe ni groupe.
+    Supprime = 3,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Compte {
+    pub id: Id,
+    pub nom: String,
+    pub statut: Statut,
+    pub administrateur: bool,
+    /// Groupe principal.
+    pub groupe: Id,
+    /// Change à chaque retrait de droit ou nouveau mot de passe : les sessions
+    /// ouvertes avant ne valent plus rien.
+    pub epoque: u64,
+    pub(crate) empreinte: Option<Empreinte>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Groupe {
+    pub id: Id,
+    pub nom: String,
+    /// Membres supplémentaires, en plus de ceux dont c'est le groupe principal.
+    pub membres: Vec<Id>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Action {
+    PremierCompte = 1,
+    Creer = 2,
+    Supprimer = 3,
+    Suspendre = 4,
+    Reactiver = 5,
+    MotDePasse = 6,
+    CreerGroupe = 7,
+    SupprimerGroupe = 8,
+    AjouterMembre = 9,
+    RetirerMembre = 10,
+    Ouvrir = 11,
+    /// Regroupe les essais manqués depuis le dernier enregistrement.
+    EssaisManques = 12,
+    Verrouiller = 13,
+    Deverrouiller = 14,
+    Fermer = 15,
+}
+impl Action {
+    fn lire(n: u8) -> Option<Self> {
+        use Action::*;
+        [PremierCompte, Creer, Supprimer, Suspendre, Reactiver, MotDePasse, CreerGroupe, SupprimerGroupe, AjouterMembre,
+         RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer]
+            .into_iter().find(|a| *a as u8 == n)
+    }
+}
+
+/// Aucun secret, et aucun nom tapé pour un compte inconnu : c'est souvent un
+/// mot de passe saisi à la mauvaise place.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Evenement {
+    /// Heure de la machine, en secondes depuis 1970, ou zéro si inconnue.
+    pub heure: u64,
+    pub action: Action,
+    /// Auteur, ou zéro avant toute identification.
+    pub auteur: Id,
+    /// Compte ou groupe visé.
+    pub cible: Id,
+    pub nombre: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
+pub struct Etat {
+    /// Tiré au premier compte. Zéro : aucun compte n'a jamais existé.
+    pub domaine: Id,
+    pub comptes: Vec<Compte>,
+    pub groupes: Vec<Groupe>,
+    /// Rang du plus ancien évènement gardé.
+    pub premier: u64,
+    pub evenements: VecDeque<Evenement>,
+}
+
+pub fn nom_valide(s: &str) -> bool {
+    s.len() <= NOM_MAX && s.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && s.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+struct Lecture<'a>(&'a [u8]);
+impl Lecture<'_> {
+    fn fixe<const N: usize>(&mut self) -> Resultat<[u8; N]> {
+        let (a, b) = self.0.split_first_chunk::<N>().ok_or(Refus::Illisible)?;
+        self.0 = b;
+        Ok(*a)
+    }
+    fn octet(&mut self) -> Resultat<u8> {
+        self.fixe::<1>().map(|b| b[0])
+    }
+    fn u32(&mut self) -> Resultat<u32> {
+        self.fixe().map(u32::from_le_bytes)
+    }
+    fn u64(&mut self) -> Resultat<u64> {
+        self.fixe().map(u64::from_le_bytes)
+    }
+    fn nombre(&mut self, max: usize) -> Resultat<usize> {
+        let n = u16::from_le_bytes(self.fixe()?).into();
+        if n > max { Err(Refus::Illisible) } else { Ok(n) }
+    }
+    fn nom(&mut self) -> Resultat<String> {
+        let n = self.octet()?.into();
+        let (a, b) = self.0.split_at_checked(n).ok_or(Refus::Illisible)?;
+        self.0 = b;
+        let s = core::str::from_utf8(a).ok().filter(|s| nom_valide(s)).ok_or(Refus::Illisible)?;
+        Ok(s.into())
+    }
+}
+fn ecrire_nombre(v: &mut Vec<u8>, n: usize) {
+    v.extend(u16::try_from(n).expect("borné par les maxima").to_le_bytes());
+}
+fn ecrire_nom(v: &mut Vec<u8>, s: &str) {
+    v.push(s.len() as u8);
+    v.extend(s.as_bytes());
+}
+
+impl Etat {
+    pub fn compte(&self, id: Id) -> Option<&Compte> {
+        self.comptes.iter().find(|c| c.id == id)
+    }
+    /// Compte vivant de ce nom. Une tombe ne répond jamais à son ancien nom.
+    pub fn nomme(&self, nom: &str) -> Option<&Compte> {
+        self.comptes.iter().find(|c| c.statut != Statut::Supprime && c.nom == nom)
+    }
+    pub fn groupe(&self, id: Id) -> Option<&Groupe> {
+        self.groupes.iter().find(|g| g.id == id)
+    }
+    pub fn groupe_nomme(&self, nom: &str) -> Option<&Groupe> {
+        self.groupes.iter().find(|g| g.nom == nom)
+    }
+    /// Groupe principal, puis groupes supplémentaires.
+    pub fn groupes_de(&self, id: Id) -> impl Iterator<Item = &Groupe> {
+        let principal = self.compte(id).and_then(|c| self.groupe(c.groupe));
+        principal.into_iter().chain(self.groupes.iter().filter(move |g| g.membres.contains(&id)))
+    }
+    pub(crate) fn administrateurs(&self) -> usize {
+        self.comptes.iter().filter(|c| c.statut == Statut::Actif && c.administrateur).count()
+    }
+    pub(crate) fn noter(&mut self, e: Evenement) {
+        if self.evenements.len() == EVENEMENTS_MAX {
+            self.evenements.pop_front();
+            self.premier += 1;
+        }
+        self.evenements.push_back(e);
+    }
+
+    pub(crate) fn ecrire(&self) -> Vec<u8> {
+        let mut v = Vec::from(self.domaine);
+        ecrire_nombre(&mut v, self.comptes.len());
+        for c in &self.comptes {
+            v.extend(c.id);
+            ecrire_nom(&mut v, &c.nom);
+            v.extend([c.statut as u8, c.administrateur.into()]);
+            v.extend(c.groupe);
+            v.extend(c.epoque.to_le_bytes());
+            v.push(c.empreinte.is_some().into());
+            if let Some(e) = &c.empreinte {
+                for n in [e.cout.memoire_kio, e.cout.passes, e.cout.voies] {
+                    v.extend(n.to_le_bytes());
+                }
+                v.extend(e.sel);
+                v.extend(e.valeur);
+            }
+        }
+        ecrire_nombre(&mut v, self.groupes.len());
+        for g in &self.groupes {
+            v.extend(g.id);
+            ecrire_nom(&mut v, &g.nom);
+            ecrire_nombre(&mut v, g.membres.len());
+            g.membres.iter().for_each(|m| v.extend(m));
+        }
+        v.extend(self.premier.to_le_bytes());
+        ecrire_nombre(&mut v, self.evenements.len());
+        for e in &self.evenements {
+            v.extend(e.heure.to_le_bytes());
+            v.push(e.action as u8);
+            v.extend(e.auteur);
+            v.extend(e.cible);
+            v.extend(e.nombre.to_le_bytes());
+        }
+        v
+    }
+
+    pub(crate) fn relire(octets: &[u8]) -> Resultat<Self> {
+        let mut l = Lecture(octets);
+        let mut s = Self { domaine: l.fixe()?, ..Self::default() };
+        for _ in 0..l.nombre(UTILISATEURS_MAX)? {
+            let (id, nom) = (l.fixe()?, l.nom()?);
+            let statut = match l.octet()? {
+                1 => Statut::Actif,
+                2 => Statut::Suspendu,
+                3 => Statut::Supprime,
+                _ => return Err(Refus::Illisible),
+            };
+            let administrateur = l.booleen()?;
+            let (groupe, epoque) = (l.fixe()?, l.u64()?);
+            let empreinte = if l.booleen()? {
+                let cout = Cout { memoire_kio: l.u32()?, passes: l.u32()?, voies: l.u32()? };
+                Some(Empreinte { cout, sel: l.fixe()?, valeur: l.fixe()? })
+            } else {
+                None
+            };
+            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte });
+        }
+        for _ in 0..l.nombre(GROUPES_MAX)? {
+            let (id, nom) = (l.fixe()?, l.nom()?);
+            let n = l.nombre(UTILISATEURS_MAX)?;
+            let membres = (0..n).map(|_| l.fixe()).collect::<Resultat<_>>()?;
+            s.groupes.push(Groupe { id, nom, membres });
+        }
+        s.premier = l.u64()?;
+        for _ in 0..l.nombre(EVENEMENTS_MAX)? {
+            s.evenements.push_back(Evenement {
+                heure: l.u64()?,
+                action: Action::lire(l.octet()?).ok_or(Refus::Illisible)?,
+                auteur: l.fixe()?,
+                cible: l.fixe()?,
+                nombre: l.u32()?,
+            });
+        }
+        if !l.0.is_empty() || !s.coherent() {
+            return Err(Refus::Illisible);
+        }
+        Ok(s)
+    }
+
+    /// Ce que tout registre écrit ici respecte. Exigé aussi avant d'écrire.
+    pub(crate) fn coherent(&self) -> bool {
+        if self.comptes.is_empty() {
+            // Seul un support vierge n'a aucun compte.
+            return *self == Self::default();
+        }
+        let comptes = self.comptes.iter().enumerate().all(|(i, c)| {
+            let vivant = c.statut != Statut::Supprime;
+            c.id != [0; 16]
+                && self.comptes[..i].iter().all(|a| a.id != c.id && !(vivant && a.statut != Statut::Supprime && a.nom == c.nom))
+                && c.empreinte.is_some() == vivant
+                && c.empreinte.as_ref().is_none_or(|e| e.cout.admis())
+                && (vivant && self.groupe(c.groupe).is_some() || !vivant && c.groupe == [0; 16] && !c.administrateur)
+        });
+        let groupes = self.groupes.iter().enumerate().all(|(i, g)| {
+            g.id != [0; 16]
+                && self.groupes[..i].iter().all(|a| a.id != g.id && a.nom != g.nom)
+                && self.compte(g.id).is_none()
+                && g.membres.iter().enumerate().all(|(j, m)| {
+                    !g.membres[..j].contains(m)
+                        && self.compte(*m).is_some_and(|c| c.statut != Statut::Supprime && c.groupe != g.id)
+                })
+        });
+        self.domaine != [0; 16] && self.administrateurs() != 0 && comptes && groupes
+    }
+}
+impl Lecture<'_> {
+    fn booleen(&mut self) -> Resultat<bool> {
+        match self.octet()? {
+            0 => Ok(false),
+            1 => Ok(true),
+            _ => Err(Refus::Illisible),
+        }
+    }
+}

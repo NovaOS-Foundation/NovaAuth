@@ -1,0 +1,18 @@
+[package]
+name = "novaos-comptes"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+
+[dependencies]
+argon2 = { version = "=0.5.3", default-features = false, features = ["alloc", "zeroize"] }
+sha2 = { version = "0.10.9", default-features = false }
+subtle = { version = "2.6", default-features = false }
+zeroize = { version = "1", default-features = false, features = ["alloc"] }
+
+[profile.release]
+panic = "abort"
+overflow-checks = true
