@@ -68,9 +68,9 @@ impl Noyau {
             Err(_) => rt::exit(S_NOYAU),
         }
     }
-    fn nommer(self, nom: &str) {
-        // Refusé pendant un verrou : le noyau garde alors le nom à prouver.
-        let _ = self.essayer(fil::SESSION, nom.len() as u32, nom.as_ptr() as u64);
+    fn nommer(self, identite: &[u8]) {
+        // Refusé pendant un verrou : le noyau garde alors le compte à prouver.
+        let _ = self.essayer(fil::SESSION, identite.len() as u32, identite.as_ptr() as u64);
     }
 }
 
@@ -174,11 +174,12 @@ impl Service {
 
     /// Dit au noyau qui est connecté. À faire après chaque demande.
     fn nommer(&mut self) {
-        let nom = self.jeton.as_ref().zip(self.registre.as_ref()).and_then(|(j, r)| r.qui(j).ok()).map(|i| i.nom);
-        if nom.is_none() {
+        let identite = self.jeton.as_ref().zip(self.registre.as_ref())
+            .and_then(|(j, r)| Some(attester(&r.qui(j).ok()?, &r.groupes_de_session(j).ok()?)));
+        if identite.is_none() {
             self.jeton = None;
         }
-        self.hw.nommer(nom.as_deref().unwrap_or(""));
+        self.hw.nommer(identite.as_deref().unwrap_or(&[]));
     }
 
     fn nouveau(&self, sujet: &str) -> Result<Secret, Non> {
@@ -221,7 +222,7 @@ impl Service {
             return non(if self.illisible && presente { w::UNREADABLE } else { w::NO_KEY });
         }
         // Voir qui l'on est, verrouiller et partir restent possibles sans la clé.
-        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT) {
+        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE) {
             return non(w::NO_KEY);
         }
         let (hw, src) = (self.hw, &mut self.src);
@@ -254,6 +255,10 @@ impl Service {
         match op {
             w::WHO => return Ok((0, identite(&r.qui(&j)?))),
             w::ID => return Ok((0, identite(&r.consulter(&j, nom)?))),
+            w::REFERENCE => {
+                let id = u128::from_be_bytes(r.consulter(&j, nom)?.id);
+                return Ok((0, format!("{id:032x}\n")));
+            }
             w::LOGOUT => {
                 self.jeton = None;
                 r.deconnecter(&j, presente, src)?;
@@ -334,6 +339,19 @@ impl Service {
             };
         }
     }
+}
+
+/// Forme décrite par `fil::IDENTITE`.
+fn attester(i: &Identite, groupes: &[(Id, String)]) -> Vec<u8> {
+    let groupes = &groupes[..groupes.len().min(fil::GROUPES_MAX)];
+    let mut b = vec![i.administrateur.into(), groupes.len() as u8, 0, 0, 0, 0, 0, 0];
+    for (id, nom) in core::iter::once((&i.id, &i.nom)).chain(groupes.iter().map(|(id, nom)| (id, nom))) {
+        let debut = b.len();
+        b.extend_from_slice(id);
+        b.extend_from_slice(nom.as_bytes());
+        b.resize(debut + fil::PERSONNE, 0);
+    }
+    b
 }
 
 fn identite(i: &Identite) -> String {
