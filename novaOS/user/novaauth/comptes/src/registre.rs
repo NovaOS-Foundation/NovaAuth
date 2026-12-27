@@ -4,7 +4,7 @@
 use crate::{
     Id, Refus, Resultat,
     coffre::{self, Cle, Cles, Code, Coffre, Enveloppe, Sceau},
-    etat::{Action, Compte, DUREE_DEFAUT, DUREE_MAX, Etat, Evenement, GROUPES_MAX, Groupe, Statut, UTILISATEURS_MAX, nom_valide},
+    etat::{Action, Compte, DUREE_DEFAUT, DUREE_MAX, Etat, Evenement, GROUPES_MAX, Groupe, Statut, TABLE_MAX, TABLES_MAX, UTILISATEURS_MAX, nom_valide},
     magasin::{self, Support},
     mot_de_passe::{self, Atelier, Cout, Empreinte, Scelleur},
 };
@@ -41,6 +41,14 @@ pub struct Identite {
     pub administrateur: bool,
     /// Principal en premier.
     pub groupes: Vec<String>,
+}
+
+/// Compte qui a des tâches planifiées, avec ses droits du moment.
+pub struct Planifie<'a> {
+    pub identite: Identite,
+    pub groupes: Vec<(Id, String)>,
+    pub suspendu: bool,
+    pub table: &'a [u8],
 }
 
 /// Ce qui reste à faire avant que la session ait ses clés.
@@ -182,7 +190,7 @@ impl<S: Support> Registre<S> {
         self.changer(|s| {
             s.domaine = domaine;
             s.groupes.push(Groupe { id: groupe, nom: nom.into(), membres: Vec::new() });
-            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur: true, groupe, epoque: 1, empreinte: Some(e), provisoire: false, chiffre: false, duree: DUREE_DEFAUT, coffre: None });
+            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur: true, groupe, epoque: 1, empreinte: Some(e), provisoire: false, chiffre: false, duree: DUREE_DEFAUT, coffre: None, table: None });
             s.noter(Evenement { heure, action: Action::PremierCompte, auteur: id, cible: id, nombre: 1 });
             Ok(())
         })?;
@@ -521,7 +529,7 @@ impl<S: Support> Registre<S> {
         let (id, groupe, heure) = (src.alea(), src.alea(), src.heure());
         self.tracer(Action::Creer, auteur, id, heure, |s| {
             s.groupes.push(Groupe { id: groupe, nom: nom.into(), membres: Vec::new() });
-            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur, groupe, epoque: 1, empreinte: Some(e), provisoire: true, chiffre: false, duree: DUREE_DEFAUT, coffre: None });
+            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur, groupe, epoque: 1, empreinte: Some(e), provisoire: true, chiffre: false, duree: DUREE_DEFAUT, coffre: None, table: None });
             Ok(())
         })
     }
@@ -554,6 +562,7 @@ impl<S: Support> Registre<S> {
             (c.statut, c.administrateur, c.empreinte) = (Statut::Supprime, false, None);
             // Sans son coffre, ce qu'il a chiffré est illisible pour toujours.
             (c.provisoire, c.chiffre, c.coffre) = (false, false, None);
+            c.table = None;
             s.groupes.iter_mut().for_each(|g| g.membres.retain(|m| *m != id));
             // Son groupe principal part avec lui, sauf si quelqu'un s'en sert.
             let pris = s.comptes.iter().any(|c| c.groupe == propre);
@@ -614,6 +623,69 @@ impl<S: Support> Registre<S> {
             s.comptes.iter_mut().filter(|c| membres.contains(&c.id)).for_each(|c| c.epoque += 1);
             Ok(())
         })
+    }
+    /// Compte dont `j` peut toucher la table : le sien, ou celui de `nom` pour un
+    /// administrateur. Une demande refusée laisse une trace.
+    fn titulaire(&mut self, j: &Jeton, nom: Option<&str>, src: &mut impl Sources) -> Resultat<(Id, Id)> {
+        let c = self.auteur(j)?;
+        let (auteur, administrateur) = (c.id, c.administrateur);
+        let Some(nom) = nom.filter(|n| *n != c.nom) else { return Ok((auteur, auteur)) };
+        if administrateur {
+            return Ok((auteur, self.cible(nom)?));
+        }
+        // Même réponse que ce compte existe ou non.
+        let cible = self.cible(nom).unwrap_or_default();
+        let deja = self.retard.iter().any(|e| (e.action, e.auteur, e.cible) == (Action::RefuserTable, auteur, cible));
+        if !deja && self.retard.len() < RETARD_MAX {
+            // Sans écriture immédiate : un compte ne peut pas user la clé ainsi.
+            self.retard.push(Evenement { heure: src.heure(), action: Action::RefuserTable, auteur, cible, nombre: 1 });
+        }
+        Err(Refus::Interdit)
+    }
+    /// Table crontab. Lire celle d'un autre est réservé à un administrateur, et noté.
+    pub fn table(&mut self, j: &Jeton, nom: Option<&str>, src: &mut impl Sources) -> Resultat<&[u8]> {
+        let (auteur, id) = self.titulaire(j, nom, src)?;
+        if self.etat.compte(id).is_none_or(|c| c.table.is_none()) {
+            return Err(Refus::SansTable);
+        }
+        if auteur != id {
+            self.tracer(Action::LireTable, auteur, id, src.heure(), |_| Ok(()))?;
+        }
+        self.etat.compte(id).and_then(|c| c.table.as_deref()).ok_or(Refus::SansTable)
+    }
+    pub fn poser_table(&mut self, j: &Jeton, nom: Option<&str>, table: Vec<u8>, src: &mut impl Sources) -> Resultat<()> {
+        let (auteur, id) = self.titulaire(j, nom, src)?;
+        if table.contains(&0) {
+            return Err(Refus::Saisie);
+        }
+        let avant = self.etat.compte(id).and_then(|c| c.table.as_ref()).map_or(0, Vec::len);
+        if table.len() > TABLE_MAX || self.etat.tables() - avant + table.len() > TABLES_MAX {
+            return Err(Refus::Plein);
+        }
+        self.tracer(Action::PoserTable, auteur, id, src.heure(), |s| {
+            s.comptes.iter_mut().find(|c| c.id == id).ok_or(Refus::Absent)?.table = Some(table);
+            Ok(())
+        })
+    }
+    pub fn supprimer_table(&mut self, j: &Jeton, nom: Option<&str>, src: &mut impl Sources) -> Resultat<()> {
+        let (auteur, id) = self.titulaire(j, nom, src)?;
+        if self.etat.compte(id).is_none_or(|c| c.table.is_none()) {
+            return Err(Refus::SansTable);
+        }
+        self.tracer(Action::SupprimerTable, auteur, id, src.heure(), |s| {
+            s.comptes.iter_mut().find(|c| c.id == id).ok_or(Refus::Absent)?.table = None;
+            Ok(())
+        })
+    }
+    /// Toutes les tables, pour le noyau seul. Aucune session n'est nécessaire : c'est le
+    /// propre de cron. Rien n'est rendu si le support n'est plus sûr.
+    pub fn planning(&self) -> impl Iterator<Item = Planifie<'_>> {
+        self.etat.comptes.iter().filter(|_| !self.ferme).filter_map(|c| Some(Planifie {
+            identite: self.identite(c),
+            groupes: self.etat.groupes_de(c.id).map(|g| (g.id, g.nom.clone())).collect(),
+            suspendu: c.statut != Statut::Actif,
+            table: c.table.as_deref()?,
+        }))
     }
     pub fn membre(&mut self, j: &Jeton, nom: &str, groupe: &str, ajouter: bool, src: &mut impl Sources) -> Resultat<()> {
         let auteur = self.administrateur(j)?;

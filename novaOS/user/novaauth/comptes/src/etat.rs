@@ -10,6 +10,9 @@ pub const UTILISATEURS_MAX: usize = 64;
 pub const GROUPES_MAX: usize = 64;
 pub const DUREE_DEFAUT: u8 = 15;
 pub const DUREE_MAX: u8 = 60;
+/// Octets d'une table crontab, et de toutes ensemble : le reste du registre garde sa place.
+pub const TABLE_MAX: usize = 16 * 1024;
+pub const TABLES_MAX: usize = 128 * 1024;
 /// Au-delà, le plus ancien évènement est retiré ; `premier` dit combien l'ont été.
 pub const EVENEMENTS_MAX: usize = 256;
 
@@ -43,6 +46,8 @@ pub struct Compte {
     pub duree: u8,
     /// Absent jusqu'à la première connexion.
     pub(crate) coffre: Option<Coffre>,
+    /// Tâches planifiées, telles que tapées. Une table vide n'est pas une table absente.
+    pub(crate) table: Option<Vec<u8>>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -82,12 +87,19 @@ pub enum Action {
     OuvrirSurprotege = 19,
     ChoisirDuree = 20,
     RenouvelerCode = 21,
+    PoserTable = 22,
+    SupprimerTable = 23,
+    /// Table d'un autre compte lue par un administrateur.
+    LireTable = 24,
+    /// Table d'un autre compte demandée sans en avoir le droit.
+    RefuserTable = 25,
 }
 impl Action {
     fn lire(n: u8) -> Option<Self> {
         use Action::*;
         [PremierCompte, Creer, Supprimer, Suspendre, Reactiver, MotDePasse, CreerGroupe, SupprimerGroupe, AjouterMembre,
-         RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer, CreerCoffre, RouvrirCoffre, OuvrirParCode, OuvrirSurprotege, ChoisirDuree, RenouvelerCode]
+         RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer, CreerCoffre, RouvrirCoffre, OuvrirParCode, OuvrirSurprotege, ChoisirDuree, RenouvelerCode,
+         PoserTable, SupprimerTable, LireTable, RefuserTable]
             .into_iter().find(|a| *a as u8 == n)
     }
 }
@@ -123,7 +135,12 @@ pub fn nom_valide(s: &str) -> bool {
 }
 
 struct Lecture<'a>(&'a [u8]);
-impl Lecture<'_> {
+impl<'a> Lecture<'a> {
+    fn octets(&mut self, n: usize) -> Resultat<&'a [u8]> {
+        let (a, b) = self.0.split_at_checked(n).ok_or(Refus::Illisible)?;
+        self.0 = b;
+        Ok(a)
+    }
     fn fixe<const N: usize>(&mut self) -> Resultat<[u8; N]> {
         let (a, b) = self.0.split_first_chunk::<N>().ok_or(Refus::Illisible)?;
         self.0 = b;
@@ -147,9 +164,7 @@ impl Lecture<'_> {
     }
     fn nom(&mut self) -> Resultat<String> {
         let n = self.octet()?.into();
-        let (a, b) = self.0.split_at_checked(n).ok_or(Refus::Illisible)?;
-        self.0 = b;
-        let s = core::str::from_utf8(a).ok().filter(|s| nom_valide(s)).ok_or(Refus::Illisible)?;
+        let s = core::str::from_utf8(self.octets(n)?).ok().filter(|s| nom_valide(s)).ok_or(Refus::Illisible)?;
         Ok(s.into())
     }
 }
@@ -185,6 +200,10 @@ impl Etat {
     }
     pub(crate) fn administrateurs(&self) -> usize {
         self.comptes.iter().filter(|c| c.statut == Statut::Actif && c.administrateur).count()
+    }
+    /// Octets de toutes les tables.
+    pub(crate) fn tables(&self) -> usize {
+        self.comptes.iter().filter_map(|c| c.table.as_ref()).map(Vec::len).sum()
     }
     pub(crate) fn noter(&mut self, e: Evenement) {
         if self.evenements.len() == EVENEMENTS_MAX {
@@ -224,6 +243,11 @@ impl Etat {
                 v.extend(e.nonce);
                 v.extend(e.marque);
                 v.extend(e.cle);
+            }
+            v.push(c.table.is_some().into());
+            if let Some(t) = &c.table {
+                ecrire_nombre(&mut v, t.len());
+                v.extend(t);
             }
         }
         ecrire_nombre(&mut v, self.groupes.len());
@@ -273,7 +297,13 @@ impl Etat {
                 Ok(Enveloppe { sceau, nonce: l.fixe()?, marque: l.fixe()?, cle: l.fixe()? })
             }).collect::<Resultat<Vec<_>>>()?;
             let coffre = (!enveloppes.is_empty()).then_some(Coffre { enveloppes });
-            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, coffre });
+            let table = if l.booleen()? {
+                let n = l.nombre(TABLE_MAX)?;
+                Some(l.octets(n)?.to_vec())
+            } else {
+                None
+            };
+            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, coffre, table });
         }
         for _ in 0..l.nombre(GROUPES_MAX)? {
             let (id, nom) = (l.fixe()?, l.nom()?);
@@ -313,6 +343,7 @@ impl Etat {
                 && c.duree <= DUREE_MAX
                 && (!c.chiffre || c.coffre.is_some())
                 && (!c.provisoire || vivant)
+                && c.table.as_ref().is_none_or(|t| vivant && t.len() <= TABLE_MAX)
                 && (vivant && self.groupe(c.groupe).is_some() || !vivant && c.groupe == [0; 16] && !c.administrateur)
         });
         let groupes = self.groupes.iter().enumerate().all(|(i, g)| {
@@ -324,7 +355,7 @@ impl Etat {
                         && self.compte(*m).is_some_and(|c| c.statut != Statut::Supprime && c.groupe != g.id)
                 })
         });
-        self.domaine != [0; 16] && self.administrateurs() != 0 && comptes && groupes
+        self.domaine != [0; 16] && self.administrateurs() != 0 && comptes && groupes && self.tables() <= TABLES_MAX
     }
 }
 impl Lecture<'_> {

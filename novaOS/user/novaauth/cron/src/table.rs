@@ -35,8 +35,9 @@ pub struct Entree {
     pub si_echec: bool,
     /// Minutes de retard tirées de RANDOM_DELAY.
     pub retard: i64,
-    /// « NOM=valeur », tel que la commande le reçoit.
-    pub environnement: Vec<Vec<u8>>,
+    /// Chaque « NOM=valeur » que la commande reçoit, suivi d'un zéro. D'un seul tenant : une
+    /// table courte ne doit pas coûter cher au service.
+    pub environnement: Vec<u8>,
     /// Avec ses « % », voir `commande`.
     pub commande: Vec<u8>,
 }
@@ -241,7 +242,11 @@ fn environnement(f: &mut Flux) -> Ligne {
 fn nom(variable: &[u8]) -> &[u8] {
     variable.split(|&c| c == b'=').next().unwrap()
 }
-pub fn valeur<'a>(environnement: &'a [Vec<u8>], cle: &str) -> Option<&'a [u8]> {
+/// Valeur de `cle` dans l'environnement d'une ligne.
+pub fn valeur<'a>(environnement: &'a [u8], cle: &str) -> Option<&'a [u8]> {
+    environnement.split(|&c| c == 0).find(|v| v.contains(&b'=') && nom(v) == cle.as_bytes()).map(|v| &v[cle.len() + 1..])
+}
+fn trouver<'a>(environnement: &'a [Vec<u8>], cle: &str) -> Option<&'a [u8]> {
     environnement.iter().find(|v| nom(v) == cle.as_bytes()).map(|v| &v[cle.len() + 1..])
 }
 fn poser(environnement: &mut Vec<Vec<u8>>, variable: Vec<u8>) {
@@ -561,8 +566,7 @@ pub fn charger(octets: &[u8], qui: &Titulaire, part: u32, hasard: &mut dyn FnMut
                 match l.entree(qui.administrateur) {
                     Ok(None) => (),
                     Ok(Some(mut e)) => {
-                        e.environnement = commun.clone();
-                        completer(&mut e, qui, part);
+                        completer(&mut e, commun.clone(), qui, part);
                         t.entrees.push(e);
                     }
                     Err(message) => t.erreurs.push(Erreur { ligne: l.f.ligne - 1, message }),
@@ -573,17 +577,22 @@ pub fn charger(octets: &[u8], qui: &Titulaire, part: u32, hasard: &mut dyn FnMut
 }
 
 /// Valeurs par défaut, puis celles que la table ne peut pas changer.
-fn completer(e: &mut Entree, qui: &Titulaire, part: u32) {
-    if let Some(minutes) = valeur(&e.environnement, "RANDOM_DELAY").map(entier).filter(|m| (0..=JOUR).contains(m)) {
+fn completer(e: &mut Entree, mut env: Vec<Vec<u8>>, qui: &Titulaire, part: u32) {
+    if let Some(minutes) = trouver(&env, "RANDOM_DELAY").map(entier).filter(|m| (0..=JOUR).contains(m)) {
         e.retard = (minutes * i64::from(part & 0x7fff_ffff)) >> 31;
     }
     for (cle, defaut) in [("SHELL", "/bin/nsh"), ("HOME", qui.dossier), ("PATH", "/usr/bin:/bin:/usr/sbin:/sbin")] {
-        if valeur(&e.environnement, cle).is_none() {
-            poser(&mut e.environnement, format!("{cle}={defaut}").into_bytes());
+        if trouver(&env, cle).is_none() {
+            poser(&mut env, format!("{cle}={defaut}").into_bytes());
         }
     }
     for cle in ["LOGNAME", "USER"] {
-        poser(&mut e.environnement, format!("{cle}={}", qui.nom).into_bytes());
+        poser(&mut env, format!("{cle}={}", qui.nom).into_bytes());
+    }
+    e.environnement.reserve_exact(env.iter().map(|v| v.len() + 1).sum());
+    for v in env {
+        e.environnement.extend(v);
+        e.environnement.push(0);
     }
 }
 

@@ -1,0 +1,27 @@
+[package]
+name = "novaos-service-cron"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "Service cron d'un PC, hors du noyau."
+
+[workspace]
+
+[[bin]]
+name = "cron"
+path = "main.rs"
+test = false
+
+[dependencies]
+novaos-cron = { path = "../cron" }
+dlmalloc = "0.2.14"
+spin = { version = "0.9.9", default-features = false, features = ["spin_mutex", "mutex"] }
+
+[profile.release]
+panic = "abort"
+overflow-checks = true
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true

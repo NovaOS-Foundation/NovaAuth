@@ -536,3 +536,69 @@ fn duree_des_accords_par_compte() {
     let b = r.connecter("bob", B, &mut m).ok().unwrap();
     assert_eq!(r.duree(&b), Ok(15));
 }
+
+#[test]
+fn tables_separees_et_gardees() {
+    let (mut r, cle, mut m, j) = alice();
+    installer(&mut r, &j, "lea", false, &mut m);
+    installer(&mut r, &j, "bob", false, &mut m);
+    let tables = |r: &Registre<Cle>| r.planning().map(|p| (p.identite.nom, p.suspendu, p.table.to_vec())).collect::<Vec<_>>();
+    assert_eq!(refus(r.table(&j, None, &mut m)), Refus::SansTable);
+    assert_eq!(refus(r.supprimer_table(&j, None, &mut m)), Refus::SansTable);
+    r.deconnecter(&j, true, &mut m).unwrap();
+
+    let l = r.connecter("lea", B, &mut m).ok().unwrap();
+    r.prendre_cles(&l).ok().unwrap();
+    // Vide n'est pas absente.
+    r.poser_table(&l, None, vec![], &mut m).unwrap();
+    assert_eq!(r.table(&l, None, &mut m), Ok(&b""[..]));
+    r.poser_table(&l, Some("lea"), b"* * * * * a\n".to_vec(), &mut m).unwrap();
+    r.deconnecter(&l, true, &mut m).unwrap();
+
+    let b = r.connecter("bob", B, &mut m).ok().unwrap();
+    r.prendre_cles(&b).ok().unwrap();
+    for nom in ["lea", "alice", "personne"] {
+        assert_eq!(refus(r.table(&b, Some(nom), &mut m)), Refus::Interdit);
+        assert_eq!(refus(r.poser_table(&b, Some(nom), vec![], &mut m)), Refus::Interdit);
+        assert_eq!(refus(r.supprimer_table(&b, Some(nom), &mut m)), Refus::Interdit);
+    }
+    r.poser_table(&b, None, b"@daily b\n".to_vec(), &mut m).unwrap();
+    r.verrouiller(&b, true, &mut m).unwrap();
+    assert_eq!(refus(r.table(&b, None, &mut m)), Refus::Interdit);
+    assert_eq!(refus(r.poser_table(&b, None, vec![], &mut m)), Refus::Interdit);
+
+    // Gardées après un arrêt, sans que personne se connecte.
+    let mut r = rouvrir(&cle).ok().unwrap();
+    let voulu = |s| vec![("lea".to_string(), s, b"* * * * * a\n".to_vec()), ("bob".to_string(), false, b"@daily b\n".to_vec())];
+    assert_eq!(tables(&r), voulu(false));
+
+    let j = r.connecter("alice", A, &mut m).ok().unwrap();
+    r.prendre_cles(&j).ok().unwrap();
+    assert_eq!(r.table(&j, Some("lea"), &mut m), Ok(&b"* * * * * a\n"[..]));
+    assert_eq!(refus(r.table(&j, Some("personne"), &mut m)), Refus::Absent);
+    r.suspendre(&j, "lea", true, &mut m).unwrap();
+    assert_eq!(tables(&r), voulu(true));
+    r.supprimer_table(&j, Some("bob"), &mut m).unwrap();
+    r.supprimer(&j, "lea", &mut m).unwrap();
+    assert!(tables(&r).is_empty());
+    let actions: Vec<_> = r.etat(&j).unwrap().evenements.iter().map(|e| e.action).collect();
+    let nombre = |a| actions.iter().filter(|x| **x == a).count();
+    // Un refus par compte visé, sans une écriture à chaque essai.
+    assert_eq!([Action::PoserTable, Action::LireTable, Action::SupprimerTable, Action::RefuserTable].map(nombre), [3, 1, 1, 3]);
+}
+
+#[test]
+fn tables_bornees() {
+    let (mut r, cle, mut m, j) = alice();
+    assert_eq!(refus(r.poser_table(&j, None, vec![b'#'; TABLE_MAX + 1], &mut m)), Refus::Plein);
+    for i in 0..TABLES_MAX / TABLE_MAX {
+        let nom = format!("u{i}");
+        r.creer(&j, &nom, P, false, &mut m).unwrap();
+        r.poser_table(&j, Some(&nom), vec![b'#'; TABLE_MAX], &mut m).unwrap();
+    }
+    assert_eq!(refus(r.poser_table(&j, None, b"#".to_vec(), &mut m)), Refus::Plein);
+    // Remplacer ne compte pas deux fois, et le registre reste utilisable.
+    r.poser_table(&j, Some("u0"), vec![b'#'; TABLE_MAX - 1], &mut m).unwrap();
+    r.poser_table(&j, None, b"#".to_vec(), &mut m).unwrap();
+    assert_eq!(rouvrir(&cle).ok().unwrap().planning().count(), TABLES_MAX / TABLE_MAX + 1);
+}

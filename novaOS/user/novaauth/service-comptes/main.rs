@@ -24,7 +24,7 @@ mod tty;
 
 use alloc::{format, string::String, vec, vec::Vec};
 use novaos_comptes::{
-    Code, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Refus, Registre, Resultat, Sources, Statut, Support, nom_valide,
+    Code, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Refus, Registre, Resultat, Sources, Statut, Support, TABLE_MAX, nom_valide,
 };
 use runtime as rt;
 use tty::accounts as w;
@@ -33,6 +33,7 @@ use zeroize::{Zeroize, Zeroizing};
 /// Attendu par `heap.rs`, pour les essais d'un autre service.
 fn allocation_probe() {}
 
+const _: () = assert!(TABLE_MAX == w::TABLE_BYTES);
 const S_CONFIG: u64 = 12;
 const S_NOYAU: u64 = 10;
 /// Essais d'un nouveau mot de passe trop court avant d'abandonner la demande.
@@ -139,13 +140,15 @@ impl From<Refus> for Non {
             Refus::Memoire => w::NO_MEMORY,
             Refus::NonPrepare | Refus::Illisible => w::UNREADABLE,
             Refus::Incertain => w::UNCERTAIN,
+            Refus::SansTable => w::NO_TABLE,
         }, 0)
     }
 }
 fn non<T>(etat: u8) -> Result<T, Non> {
     Err(Non(etat, 0))
 }
-type Reponse = Result<(u32, String), Non>;
+type Reponse = Result<(u32, Vec<u8>), Non>;
+const RIEN: (u32, Vec<u8>) = (0, Vec::new());
 
 struct Service {
     hw: Noyau,
@@ -154,6 +157,11 @@ struct Service {
     registre: Option<Registre<Cle>>,
     illisible: bool,
     jeton: Option<Jeton>,
+    /// Dernier planning donné au noyau, et l'ouverture de la clé d'où il vient.
+    planning: (u64, Vec<Vec<u8>>),
+    /// Table en cours de lecture ou d'écriture, morceau par morceau.
+    lue: Vec<u8>,
+    ecrite: Vec<u8>,
 }
 
 impl Service {
@@ -188,8 +196,86 @@ impl Service {
             .and_then(|(j, r)| Some(attester(&r.qui(j).ok()?, &r.groupes_de_session(j).ok()?)));
         if identite.is_none() {
             self.jeton = None;
+            // Un autre compte ne lit pas la suite d'une table commencée par celui-ci.
+            self.lue = Vec::new();
+            self.ecrite = Vec::new();
         }
         self.hw.nommer(identite.as_deref().unwrap_or(&[]));
+    }
+
+    /// Donne au noyau les tables à suivre, si elles ou les droits de leurs comptes ont changé.
+    fn planifier(&mut self) {
+        let comptes = self.registre.iter().flat_map(|r| r.planning()).map(|p| {
+            let identite = attester(&p.identite, &p.groupes);
+            let mut b = Vec::with_capacity(fil::PLANIFIE_TETE + identite.len() + p.table.len());
+            b.extend((identite.len() as u32).to_le_bytes());
+            b.extend(u32::from(p.suspendu).to_le_bytes());
+            b.extend(identite);
+            b.extend(p.table);
+            b
+        });
+        let planning = (self.ouverture, comptes.collect::<Vec<_>>());
+        if planning == self.planning {
+            return;
+        }
+        for b in &planning.1 {
+            self.hw.appel(fil::PLANIFIER, b.len() as u32, b.as_ptr() as u64);
+        }
+        self.hw.appel(fil::PLANIFIER, 0, self.ouverture);
+        self.planning = planning;
+    }
+
+    /// Lit, écrit ou supprime une table crontab. Elle peut contenir n'importe quel octet.
+    fn tables(&mut self, demande: &[u8]) -> Reponse {
+        let faux = Non(w::INVALID, 0);
+        let (&op, reste) = demande.split_first().ok_or(faux)?;
+        let (&l, reste) = reste.split_first().ok_or(faux)?;
+        let (nom, reste) = reste.split_at_checked(l.into()).ok_or(faux)?;
+        let nom = core::str::from_utf8(nom).map_err(|_| faux)?;
+        let nom = (!nom.is_empty()).then_some(nom);
+        let mut nombres = reste.chunks_exact(4).map(|b| u32::from_le_bytes(b.try_into().unwrap()) as usize);
+        if !self.presente() {
+            return non(w::NO_KEY);
+        }
+        let r = self.registre.as_mut().ok_or(Non(if self.illisible { w::UNREADABLE } else { w::NO_KEY }, 0))?;
+        if r.vierge() {
+            return non(w::EMPTY);
+        }
+        let j = self.jeton.ok_or(Non(w::NOBODY, 0))?;
+        r.qui(&j)?;
+        match op {
+            w::TABLE_DELETE if reste.is_empty() => r.supprimer_table(&j, nom, &mut self.src)?,
+            w::TABLE_READ if reste.len() == 4 => {
+                let debut = nombres.next().unwrap();
+                // La suite vient de la même version, déjà permise et notée une fois.
+                if debut == 0 {
+                    self.lue = r.table(&j, nom, &mut self.src)?.to_vec();
+                }
+                let suite = self.lue.get(debut..).ok_or(faux)?;
+                let n = suite.len().min(fil::ECHANGE - w::HEADER);
+                return Ok((self.lue.len() as u32, suite[..n].to_vec()));
+            }
+            w::TABLE_WRITE if reste.len() >= 8 => {
+                let (total, debut) = (nombres.next().unwrap(), nombres.next().unwrap());
+                if total > TABLE_MAX {
+                    return non(w::FULL);
+                }
+                if debut == 0 {
+                    self.ecrite.clear();
+                }
+                let morceau = &reste[8..];
+                if debut != self.ecrite.len() || morceau.is_empty() && total != 0 || morceau.len() > total - debut {
+                    return Err(faux);
+                }
+                self.ecrite.extend_from_slice(morceau);
+                if self.ecrite.len() == total {
+                    r.poser_table(&j, nom, core::mem::take(&mut self.ecrite), &mut self.src)?;
+                }
+                return Ok(((debut + morceau.len()) as u32, Vec::new()));
+            }
+            _ => return Err(faux),
+        }
+        Ok(RIEN)
     }
 
     /// Mène la connexion à son terme : mot de passe personnel, coffre, code de secours,
@@ -359,6 +445,9 @@ impl Service {
     /// Demande de la session nsh.
     fn servir(&mut self, demande: &[u8]) -> Reponse {
         let (&op, mut reste) = demande.split_first().ok_or(Non(w::INVALID, 0))?;
+        if matches!(op, w::TABLE_READ | w::TABLE_WRITE | w::TABLE_DELETE) {
+            return self.tables(demande);
+        }
         let mut champs = [""; 2];
         let mut n = 0;
         while let Some((&l, suite)) = reste.split_first() {
@@ -398,7 +487,7 @@ impl Service {
             let r = self.registre.as_mut().unwrap();
             let j = r.premier_compte(nom, &mot, &mut self.src)?;
             self.entrer(j)?;
-            return Ok((0, String::new()));
+            return Ok(RIEN);
         }
         if op == w::LOGIN {
             if self.jeton.is_some() {
@@ -411,15 +500,15 @@ impl Service {
             let mot = hw.saisir(&format!("Mot de passe de {nom} :")).ok_or(Non(w::CANCELLED, 0))?;
             let j = r.connecter(nom, &mot, src)?;
             self.entrer(j)?;
-            return Ok((0, String::new()));
+            return Ok(RIEN);
         }
         let Some(j) = self.jeton else { return non(if r.sur() { w::NOBODY } else { w::UNCERTAIN }) };
         match op {
-            w::WHO => return Ok((0, identite(&r.qui(&j)?))),
-            w::ID => return Ok((0, identite(&r.consulter(&j, nom)?))),
+            w::WHO => return Ok((0, identite(&r.qui(&j)?).into())),
+            w::ID => return Ok((0, identite(&r.consulter(&j, nom)?).into())),
             w::REFERENCE => {
                 let id = u128::from_be_bytes(r.consulter(&j, nom)?.id);
-                return Ok((0, format!("{id:032x}\n")));
+                return Ok((0, format!("{id:032x}\n").into()));
             }
             w::LOGOUT => {
                 self.jeton = None;
@@ -462,7 +551,7 @@ impl Service {
                 let code = self.code()?;
                 self.registre.as_mut().unwrap().remplacer_code(&j, preuve, &code, &mut self.src)?;
             }
-            w::DURATION if n == 0 => return Ok((r.duree(&j)?.into(), String::new())),
+            w::DURATION if n == 0 => return Ok((r.duree(&j)?.into(), Vec::new())),
             w::DURATION => {
                 let minutes = nom.parse().ok().filter(|m| *m <= w::DURATION_MAX).ok_or(Non(w::INVALID, 0))?;
                 let quoi = match minutes {
@@ -479,7 +568,7 @@ impl Service {
             w::LIST | w::AUDIT => return lister(r, &j, op, nom.parse().map_err(|_| Non(w::INVALID, 0))?),
             _ => return non(w::INVALID),
         }
-        Ok((0, String::new()))
+        Ok(RIEN)
     }
 
     /// Écran masqué : n'en sort qu'avec le mot de passe du compte `nom`.
@@ -585,7 +674,7 @@ fn lister(r: &Registre<Cle>, j: &Jeton, op: u8, debut: usize) -> Reponse {
         }
         sortie.push_str(&ligne);
     }
-    Ok((total as u32, sortie))
+    Ok((total as u32, sortie.into()))
 }
 
 #[unsafe(no_mangle)]
@@ -602,7 +691,7 @@ extern "C" fn run() -> ! {
         rt::exit(S_CONFIG)
     }
     let hw = Noyau { cle: rt::config(fil::C_CLE) };
-    let mut s = Service { hw, src: Machine(hw), ouverture: 0, registre: None, illisible: false, jeton: None };
+    let mut s = Service { hw, src: Machine(hw), ouverture: 0, registre: None, illisible: false, jeton: None, planning: (0, Vec::new()), lue: Vec::new(), ecrite: Vec::new() };
     let mut b = vec![0u8; fil::ECHANGE];
     loop {
         let recu = hw.appel(fil::ATTENDRE, 0, b.as_mut_ptr() as u64);
@@ -612,13 +701,13 @@ extern "C" fn run() -> ! {
             fil::DE_SESSION => {
                 let (etat, nombre, texte) = match s.servir(&demande) {
                     Ok((n, texte)) => (w::OK, n, texte),
-                    Err(Non(etat, n)) => (etat, n, String::new()),
+                    Err(Non(etat, n)) => (etat, n, Vec::new()),
                 };
                 // Avant la réponse : le nom que le verrou exigera est déjà le bon.
                 s.nommer();
                 b[0] = etat;
                 b[1..w::HEADER].copy_from_slice(&nombre.to_le_bytes());
-                b[w::HEADER..][..texte.len()].copy_from_slice(texte.as_bytes());
+                b[w::HEADER..][..texte.len()].copy_from_slice(&texte);
                 hw.appel(fil::REPONDRE, (w::HEADER + texte.len()) as u32, b.as_ptr() as u64);
             }
             fil::DE_FIN => {
@@ -634,8 +723,10 @@ extern "C" fn run() -> ! {
                 s.verrou(&nom);
                 s.nommer();
             }
+            fil::DE_CLE => {}
             _ => rt::exit(S_NOYAU),
         }
+        s.planifier();
         b.zeroize();
         b.resize(fil::ECHANGE, 0);
     }

@@ -35,6 +35,11 @@ pub const DEMANDE: u32 = 12;
 /// Accorde cette demande : sa racine puis la clé, comme `ACCORD`, puis la durée en minutes
 /// pendant laquelle le même programme n'aura plus à demander. Zéro : une seule fois.
 pub const ACCORDER: u32 = 13;
+/// Ajoute au planning en préparation un compte qui a des tâches, de `detail` octets : longueur
+/// de son identité et 1 s'il est suspendu, en u32, puis cette identité et sa table. Avec
+/// `detail` = 0, publie la préparation pour l'ouverture `adresse`, à la place de l'ancienne.
+pub const PLANIFIER: u32 = 14;
+pub const PLANIFIE_TETE: usize = 8;
 pub const VISIBLE: u32 = 1 << 16;
 
 // --- Service de fichiers, avec sa propre clé de portail ---------------------------
@@ -50,6 +55,18 @@ pub const F_PRENDRE: u32 = 2;
 /// autre. Une nouvelle ferme ce qui est surprotégé.
 pub const F_VERROUS: u32 = 3;
 
+/// Identité du propriétaire de la tâche annoncée par `C_TACHE`, copiée dans `PAGE` octets.
+/// Rend sa longueur, plus `TACHE_CLE` si c'est aussi le compte connecté : lui seul a donné
+/// la clé de ses fichiers.
+pub const F_TACHE: u32 = 4;
+pub const TACHE_CLE: u64 = 1 << 32;
+/// Copie dans `JOURNAL_MAX` octets le prochain ajout au journal cron d'un compte : sa
+/// `PERSONNE`, puis du texte. Rend sa longueur, zéro s'il n'y en a pas.
+pub const F_JOURNAL: u32 = 5;
+/// Cet ajout est écrit, ou ne le sera jamais : passe au suivant.
+pub const F_ECRIT: u32 = 6;
+pub const JOURNAL_MAX: usize = 4096;
+
 pub const A_PROTEGER: u8 = 1;
 pub const A_OUVRIR: u8 = 2;
 /// Rendre partageable une copie d'une donnée surprotégée.
@@ -62,8 +79,16 @@ pub const DUREE_MAX: u64 = 60;
 /// Clés d'une session : compte (16), clé des fichiers (32), coffre (4), un octet si le
 /// dossier personnel est chiffré, trois à zéro.
 pub const CLES_OCTETS: usize = 56;
+/// À la place du coffre et du reste, sans aucune clé : la session n'est ouverte que pour des
+/// tâches planifiées.
+pub const VEILLE: u64 = 1 << 40;
 /// Configuration du service de fichiers : `CLES_OCTETS` sans le compte, puis sa clé de portail.
 pub const C_FICHIERS: usize = 480;
+/// Tâche planifiée à servir à côté de la session : numéro qui change à chaque début et à
+/// chaque fin, puis les deux ports, zéro sans tâche. Écrits par le noyau, le numéro en dernier.
+pub const C_TACHE: usize = 488;
+/// Numéro qui change quand un ajout au journal attend.
+pub const C_JOURNAL: usize = 491;
 
 /// Demande de la session nsh.
 pub const DE_SESSION: u32 = 0;
@@ -71,6 +96,8 @@ pub const DE_SESSION: u32 = 0;
 pub const DE_FIN: u32 = 1;
 /// Écran verrouillé par le noyau. La demande est le nom du compte à prouver.
 pub const DE_VERROU: u32 = 2;
+/// La clé des comptes vient d'être ouverte : ses tâches ont besoin d'elle, pas d'une session.
+pub const DE_CLE: u32 = 3;
 
 /// Identité : un octet pour l'administrateur, un pour le nombre de groupes, six à zéro,
 /// l'identifiant du compte et son nom complété de zéros, puis chaque groupe de même,

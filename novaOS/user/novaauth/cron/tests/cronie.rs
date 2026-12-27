@@ -39,7 +39,7 @@ fn decrire(i: usize, t: &[u8]) -> String {
         write!(s, "E {:x} {:x} {:x} {:x} {:x} ", e.minutes, e.heures, e.jours, e.mois, e.semaine).unwrap();
         let signes = [(e.minute_libre, 1), (e.heure_libre, 2), (e.jour_libre, 4), (e.semaine_libre, 8), (e.demarrage, 16), (e.muette, 32), (e.si_echec, 64)];
         write!(s, "{:x} {} {}", signes.iter().map(|&(b, n)| if b { n } else { 0 }).sum::<i32>(), e.retard, brut(&e.commande)).unwrap();
-        for v in &e.environnement {
+        for v in e.environnement.split_inclusive(|&c| c == 0).map(|v| &v[..v.len() - 1]) {
             write!(s, " {}", brut(v)).unwrap();
         }
         s.push('\n');
