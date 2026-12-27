@@ -35,9 +35,11 @@ pub enum Methode {
     Yubikey = 1,
     /// Codes à 6 chiffres d'une application.
     Totp = 2,
+    /// Carte à puce PIV, avec son code PIN.
+    Piv = 3,
 }
 impl Methode {
-    const TOUTES: [(Self, &str); 2] = [(Self::Yubikey, "yubikey"), (Self::Totp, "totp")];
+    const TOUTES: [(Self, &str); 3] = [(Self::Yubikey, "yubikey"), (Self::Totp, "totp"), (Self::Piv, "piv")];
     pub fn nom(self) -> &'static str {
         Self::TOUTES.iter().find(|m| m.0 == self).map_or("", |m| m.1)
     }
@@ -135,6 +137,9 @@ pub enum Action {
     /// Codes à 6 chiffres d'une application, ajoutés ou retirés.
     PoserTotp = 32,
     RetirerTotp = 33,
+    /// Carte à puce PIV ajoutée à un compte, ou retirée.
+    AjouterCarte = 34,
+    RetirerCarte = 35,
 }
 impl Action {
     fn lire(n: u8) -> Option<Self> {
@@ -142,7 +147,7 @@ impl Action {
         [PremierCompte, Creer, Supprimer, Suspendre, Reactiver, MotDePasse, CreerGroupe, SupprimerGroupe, AjouterMembre,
          RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer, CreerCoffre, RouvrirCoffre, OuvrirParCode, OuvrirSurprotege, ChoisirDuree, RenouvelerCode,
          PoserTable, SupprimerTable, LireTable, RefuserTable, AjouterCle, RetirerCle, LibererCles, OuvrirSansCle,
-         ExigerMethode, LeverMethode, PoserTotp, RetirerTotp]
+         ExigerMethode, LeverMethode, PoserTotp, RetirerTotp, AjouterCarte, RetirerCarte]
             .into_iter().find(|a| *a as u8 == n)
     }
 }
@@ -302,6 +307,7 @@ impl Etat {
             ecrire_nombre(&mut v, cles.len());
             for k in cles {
                 ecrire_nom(&mut v, &k.nom);
+                v.push(k.inscrite.carte.into());
                 v.push(k.inscrite.identifiant.len() as u8);
                 v.extend(&k.inscrite.identifiant);
                 v.extend(k.inscrite.publique);
@@ -372,10 +378,10 @@ impl Etat {
                 l.enveloppe(sceau)
             }).collect::<Resultat<Vec<_>>>()?;
             let cles = (0..l.nombre(CLES_MAX)?).map(|_| {
-                let nom = l.nom()?;
+                let (nom, carte) = (l.nom()?, l.booleen()?);
                 let n = usize::from(l.octet()?);
                 let identifiant = l.octets(n).ok().filter(|_| n <= IDENTIFIANT_MAX).ok_or(Refus::Illisible)?.to_vec();
-                let inscrite = Inscrite { identifiant, publique: l.fixe()?, compteur: l.u32()? };
+                let inscrite = Inscrite { carte, identifiant, publique: l.fixe()?, compteur: l.u32()? };
                 Ok(CleGardee { nom, inscrite, enveloppe: l.enveloppe(Sceau::Cle)? })
             }).collect::<Resultat<Vec<_>>>()?;
             if enveloppes.is_empty() && !cles.is_empty() {
@@ -478,7 +484,7 @@ mod tests {
             let mut enveloppes = alloc::vec![enveloppe(Sceau::Mot { cout, sel: [1; 16] }), enveloppe(Sceau::Code)];
             enveloppes.extend((0..PAIRES.len()).map(|n| enveloppe(Sceau::Paire(n as u8))));
             let cles = (0..if n < CLES_TOTAL / CLES_MAX { CLES_MAX } else { 0 }).map(|c| CleGardee {
-                nom: nom(c), inscrite: Inscrite { identifiant: alloc::vec![c as u8; IDENTIFIANT_MAX], publique, compteur: 1 }, enveloppe: enveloppe(Sceau::Cle),
+                nom: nom(c), inscrite: Inscrite { carte: false, identifiant: alloc::vec![c as u8; IDENTIFIANT_MAX], publique, compteur: 1 }, enveloppe: enveloppe(Sceau::Cle),
             }).collect();
             s.comptes.push(Compte {
                 id: id(n), nom: nom(n), statut: Statut::Actif, administrateur: true, groupe: id(100 + n), epoque: 1,

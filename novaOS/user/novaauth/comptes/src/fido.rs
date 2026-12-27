@@ -49,15 +49,21 @@ pub enum Panne {
     Partie,
     /// Sans FIDO2, sans hmac-secret, ou qui exige son propre code à chaque usage.
     Inadaptee,
-    /// Elle exige son code PIN pour une inscription.
+    /// Elle exige son code PIN pour une inscription FIDO2.
     CodePin,
+    /// Code PIN de carte à puce refusé, et ses essais restants si elle les dit.
+    CodeFaux(Option<u8>),
+    /// Trop d'essais : son code de déblocage est à donner sur un autre système.
+    CodeBloque,
+    /// Carte à puce sans clé utilisable, et dont l'administration n'est plus celle d'usine.
+    Administree,
     DejaInscrite,
     /// Elle ne reconnaît aucun des identifiants du compte.
     Inconnue,
     /// Réponse mal formée, mal signée ou rejouée.
     Fausse,
 }
-type Essai<T> = Result<T, Panne>;
+pub(crate) type Essai<T> = Result<T, Panne>;
 
 /// Porte une commande CTAP2 à la clé et rend sa réponse entière.
 pub trait Canal {
@@ -67,6 +73,8 @@ pub trait Canal {
 /// Clé inscrite, telle que le registre la garde. Rien de secret, sauf sous enveloppe.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Inscrite {
+    /// Carte à puce PIV. `identifiant` est alors le point qui lui fait rendre son secret.
+    pub carte: bool,
     pub identifiant: Vec<u8>,
     /// Coordonnées x puis y.
     pub publique: [u8; 64],
@@ -85,7 +93,7 @@ pub struct Touche {
     pub(crate) secret: Cle,
 }
 
-fn point(publique: &[u8; 64]) -> Option<PublicKey> {
+pub(crate) fn point(publique: &[u8; 64]) -> Option<PublicKey> {
     let p = EncodedPoint::from_affine_coordinates(publique[..32].into(), publique[32..].into(), false);
     // Refuse un point hors de la courbe.
     PublicKey::from_encoded_point(&p).into()
@@ -388,7 +396,7 @@ impl Demandeur<'_> {
                 if nom == Nom::T("hmac-secret") { secret = l.booleen()? } else { l.sauter()? }
                 Some(())
             })?;
-            (l.0.is_empty() && secret).then(|| Inscrite { identifiant: identifiant.into(), publique, compteur })
+            (l.0.is_empty() && secret).then(|| Inscrite { carte: false, identifiant: identifiant.into(), publique, compteur })
         })().ok_or(Panne::Fausse)?;
         if self.cles.iter().any(|k| k.identifiant == inscrite.identifiant || k.publique == inscrite.publique) {
             return Err(Panne::DejaInscrite);

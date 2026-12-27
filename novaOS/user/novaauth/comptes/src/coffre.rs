@@ -187,6 +187,10 @@ impl Coffre {
     pub fn code(&self) -> Option<&Enveloppe> {
         self.enveloppes.iter().find(|e| e.sceau == Sceau::Code)
     }
+    /// Les clés du compte sont des cartes à puce. Il n'a jamais des deux genres.
+    pub fn a_cartes(&self) -> bool {
+        self.cles.first().is_some_and(|k| k.inscrite.carte)
+    }
     pub fn coherent(&self) -> bool {
         let paires = self.enveloppes.iter().filter(|e| matches!(e.sceau, Sceau::Paire(_))).count();
         let genre = |e: &Enveloppe| contexte(Lien::default(), &e.sceau, false)[32];
@@ -196,7 +200,7 @@ impl Coffre {
             && self.enveloppes.iter().enumerate().all(|(i, e)| e.sceau != Sceau::Cle && !matches!(e.sceau, Sceau::Paire(3..)) && self.enveloppes[..i].iter().all(|a| genre(a) != genre(e)))
             && self.cles.len() <= CLES_MAX
             && self.cles.iter().enumerate().all(|(i, k)| {
-                nom_valide(&k.nom) && k.enveloppe.sceau == Sceau::Cle && (1..=IDENTIFIANT_MAX).contains(&k.inscrite.identifiant.len())
+                k.inscrite.carte == self.a_cartes() && nom_valide(&k.nom) && k.enveloppe.sceau == Sceau::Cle && (1..=IDENTIFIANT_MAX).contains(&k.inscrite.identifiant.len())
                     && publique_valide(&k.inscrite.publique)
                     && self.cles[..i].iter().all(|a| a.nom != k.nom && a.inscrite.identifiant != k.inscrite.identifiant)
             })

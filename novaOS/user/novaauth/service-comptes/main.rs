@@ -24,7 +24,7 @@ mod tty;
 
 use alloc::{format, string::String, vec, vec::Vec};
 use novaos_comptes::{
-    Attente, Canal, Code, CodeJuste, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Methode, Panne, Refus, Registre, Renouvellement, Resultat, Seconde, Sources, Statut,
+    Attente, Canal, Carte, CleNeuve, Code, CodeJuste, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Methode, Panne, Refus, Registre, Renouvellement, Resultat, Seconde, Sources, Statut,
     Support, TABLE_MAX, Touche, nom_valide,
 };
 use runtime as rt;
@@ -143,6 +143,43 @@ impl Canal for Lecteur {
     }
 }
 
+/// Ouvre la carte à puce d'une clé et lui donne son code PIN, demandé ici. `neuve` : le code
+/// d'usine est à remplacer avant de l'inscrire.
+fn carte(lecteur: &mut Lecteur, neuve: bool) -> Result<Carte<'_, Lecteur>, Panne> {
+    let hw = lecteur.hw;
+    lecteur.question = "Lecture de la carte à puce…";
+    let mut c = Carte::ouvrir(lecteur)?;
+    let mut avant = String::new();
+    for _ in 0..ESSAIS_CLE {
+        let issue = if neuve && c.code_d_usine() {
+            let pin = hw.saisir(&format!("{avant}Code PIN d'usine : choisis le tien, 6 à 8 chiffres :")).ok_or(Panne::Annulee)?;
+            if *hw.saisir("Encore une fois :").ok_or(Panne::Annulee)? != *pin {
+                avant = "Les deux codes diffèrent. ".into();
+                continue;
+            }
+            avant = "Code refusé. ".into();
+            c.remplacer_code_d_usine(&pin)
+        } else {
+            if c.essais() == Some(1) {
+                avant = "Dernier essai avant blocage ! ".into();
+            }
+            let pin = hw.saisir(&format!("{avant}Code PIN de ta clé :")).ok_or(Panne::Annulee)?;
+            avant = "Code PIN faux. ".into();
+            c.donner_code(&pin)
+        };
+        match issue {
+            Ok(()) => {
+                c.canal().question = "Touche ta clé si elle clignote. Échap : abandonner.";
+                return Ok(c);
+            }
+            Err(Panne::CodeFaux(Some(n))) if !c.code_d_usine() => avant = format!("Code PIN faux, encore {n} essais. "),
+            Err(Panne::CodeFaux(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Panne::CodeFaux(c.essais()))
+}
+
 /// Seconde preuve recueillie, à rendre au registre.
 enum Preuve {
     Aucune,
@@ -217,6 +254,9 @@ impl From<Panne> for Non {
             Panne::Partie => w::KEY_GONE,
             Panne::Inadaptee => w::KEY_UNSUITABLE,
             Panne::CodePin => w::KEY_PIN,
+            Panne::CodeFaux(_) => w::PIN_FALSE,
+            Panne::CodeBloque => w::PIN_BLOCKED,
+            Panne::Administree => w::CARD_MANAGED,
             Panne::DejaInscrite => w::KEY_KNOWN,
             Panne::Inconnue => w::KEY_UNKNOWN,
             Panne::Fausse => w::KEY_FALSE,
@@ -384,6 +424,7 @@ impl Service {
                 None => "",
                 Some(Panne::Inconnue) => "Clé non inscrite pour ce compte. ",
                 Some(Panne::Partie) => "Clé retirée ou pas touchée. ",
+                Some(Panne::CodeBloque) => "Code PIN bloqué. ",
                 Some(_) => "Réponse de la clé refusée. ",
             };
             let suite = if secours { ", ou Entrée si tu l'as perdue (code de secours) :" } else { " :" };
@@ -392,7 +433,8 @@ impl Service {
                 return hw.saisir("Code de secours :").map(Preuve::Code).ok_or(Non(w::CANCELLED, 0));
             }
             let mut lecteur = Lecteur { hw, branchement: n, question: "Touche ta clé de sécurité quand elle clignote. Échap : abandonner." };
-            match a.prouver(&mut lecteur, &mut self.src) {
+            let issue = if a.exige_carte() { carte(&mut lecteur, false).and_then(|mut c| a.prouver_carte(&mut c, &mut self.src)) } else { a.prouver(&mut lecteur, &mut self.src) };
+            match issue {
                 Ok(t) => return Ok(Preuve::Cle(t, n)),
                 Err(Panne::Annulee) => return non(w::CANCELLED),
                 Err(p) => {
@@ -473,20 +515,26 @@ impl Service {
     }
     /// Inscrit une clé, après en avoir prouvé une autre s'il y en a déjà. Les deux se
     /// branchent l'une après l'autre : pendant ce temps, un retrait ne verrouille pas.
-    fn ajouter_cle(&mut self, j: &Jeton, nom: &str) -> Result<(), Non> {
-        self.registre.as_ref().unwrap().ajout_possible(j, nom)?;
-        let (a, r, touchee) = self.confirmer(j, "Nouvelle clé de sécurité")?;
+    fn ajouter_cle(&mut self, j: &Jeton, nom: &str, carte: bool) -> Result<(), Non> {
+        self.registre.as_ref().unwrap().ajout_possible(j, nom, carte)?;
+        let (a, r, mut touchee) = self.confirmer(j, if carte { "Nouvelle carte PIV" } else { "Nouvelle clé de sécurité" })?;
+        if a.exige_carte() != carte {
+            // La même clé peut servir à l'autre méthode.
+            touchee = 0;
+        }
         let avant = self.tenue;
         self.tenir(0);
-        let issue = self.inscrire(j, nom, &a, &r, touchee);
+        let issue = self.inscrire(j, nom, carte, &a, &r, touchee);
         // Abandonnée après un retrait, elle verrouille maintenant.
         self.tenir(*issue.as_ref().unwrap_or(&avant));
         issue.map(|_| ())
     }
-    fn inscrire(&mut self, j: &Jeton, nom: &str, a: &Attente, r: &Renouvellement, mut sauf: u64) -> Result<u64, Non> {
+    #[allow(clippy::too_many_arguments)]
+    fn inscrire(&mut self, j: &Jeton, nom: &str, en_carte: bool, a: &Attente, r: &Renouvellement, mut sauf: u64) -> Result<u64, Non> {
         let hw = self.hw;
         let compte = self.registre.as_ref().unwrap().nom(j)?;
         let mut avant = match self.registre.as_ref().unwrap().etape(j)? {
+            Etape::InscrireMethode(_) if en_carte => "Un administrateur exige une carte PIV. ",
             Etape::InscrireMethode(_) => "Un administrateur exige une clé de sécurité. ",
             _ if sauf == 0 => "",
             _ => "C'est bien toi. ",
@@ -496,7 +544,12 @@ impl Service {
             let n = hw.attendre_cle(&format!("{avant}{quoi}"), sauf, false).ok_or(Non(w::CANCELLED, 0))?;
             let mut lecteur = Lecteur { hw, branchement: n, question: "Touche la clé à inscrire quand elle clignote (1 sur 2)." };
             let encore = |l: &mut Lecteur| l.question = "Touche-la encore une fois quand elle clignote (2 sur 2).";
-            match a.inscrire(&mut lecteur, &compte, encore, &mut self.src) {
+            let issue: Result<CleNeuve, Panne> = if en_carte {
+                carte(&mut lecteur, true).and_then(|mut c| a.inscrire_carte(&mut c, &mut self.src))
+            } else {
+                a.inscrire(&mut lecteur, &compte, encore, &mut self.src)
+            };
+            match issue {
                 Ok(neuve) => {
                     // Une connexion en montre un à la fin.
                     let maintenant = self.registre.as_ref().unwrap().etape(j)? == Etape::Prete;
@@ -506,19 +559,20 @@ impl Service {
                 }
                 Err(Panne::DejaInscrite) => (sauf, avant) = (n, "Clé déjà inscrite. "),
                 Err(Panne::Partie) => (sauf, avant) = (0, "Clé retirée ou pas touchée. "),
+                Err(Panne::Inadaptee) if en_carte => return non(w::CARD_UNSUITABLE),
                 Err(p) => return Err(p.into()),
             }
         }
         non(w::KEY_GONE)
     }
-    fn retirer_cle(&mut self, j: &Jeton, nom: &str) -> Result<(), Non> {
+    fn retirer_cle(&mut self, j: &Jeton, nom: &str, carte: bool) -> Result<(), Non> {
         let r = self.registre.as_ref().unwrap();
-        match r.retrait_possible(j, nom) {
+        match r.retrait_possible(j, nom, carte) {
             Err(Refus::Absent) => return non(w::NO_SECURITY_KEY),
             r => r?,
         }
-        let derniere = r.cles(j)?.len() == 1;
-        let (a, r, _) = self.confirmer(j, &format!("Retirer la clé {nom}"))?;
+        let derniere = r.cles(j, carte)?.len() == 1;
+        let (a, r, _) = self.confirmer(j, &format!("Retirer la {} {nom}", if carte { "carte" } else { "clé" }))?;
         let code = if derniere || r.code_use() { Some(self.code()?) } else { None };
         self.registre.as_mut().unwrap().retirer_cle(j, &a, &r, nom, code.as_ref(), &mut self.src)?;
         if derniere {
@@ -581,12 +635,18 @@ impl Service {
                 }
                 Etape::InscrireMethode(Methode::Yubikey) => {
                     let (a, r) = self.registre.as_ref().unwrap().inscription_exigee(&j)?;
-                    inscrite = self.inscrire(&j, Methode::Yubikey.nom(), &a, &r, 0)?;
+                    inscrite = self.inscrire(&j, Methode::Yubikey.nom(), false, &a, &r, 0)?;
+                    Ok(())
+                }
+                Etape::InscrireMethode(Methode::Piv) => {
+                    let (a, r) = self.registre.as_ref().unwrap().inscription_exigee(&j)?;
+                    inscrite = self.inscrire(&j, Methode::Piv.nom(), true, &a, &r, 0)?;
                     Ok(())
                 }
                 Etape::InscrireMethode(Methode::Totp) => {
                     let (a, r) = self.registre.as_ref().unwrap().inscription_exigee(&j)?;
                     self.inscrire_totp(&j, &a, &r)?;
+                    self.tenir(0);
                     Ok(())
                 }
                 Etape::PoserCode => {
@@ -726,7 +786,7 @@ impl Service {
             (n, reste) = (n + 1, suite);
         }
         let attendus = match op {
-            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY | w::KEYS | w::TOTP | w::TOTP_ADD | w::TOTP_REMOVE => 0..=0,
+            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY | w::KEYS | w::TOTP | w::TOTP_ADD | w::TOTP_REMOVE | w::CARDS => 0..=0,
             w::PASSWORD | w::DURATION => 0..=1,
             w::ADD => 1..=3,
             w::JOIN | w::LEAVE | w::REQUIRE => 2..=2,
@@ -745,7 +805,7 @@ impl Service {
             return non(if self.illisible && presente { w::UNREADABLE } else { w::NO_KEY });
         }
         // Voir qui l'on est, verrouiller et partir restent possibles sans la clé.
-        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE | w::KEYS | w::TOTP) {
+        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE | w::KEYS | w::TOTP | w::CARDS) {
             return non(w::NO_KEY);
         }
         let (hw, src) = (self.hw, &mut self.src);
@@ -776,8 +836,9 @@ impl Service {
             let a = r.connecter(nom, &mot, src)?;
             let p = self.seconde(&a, true)?;
             let j = self.registre.as_mut().unwrap().entrer(&a, p.seconde(), &mut self.src)?;
-            self.entrer(j)?;
+            // Avant la suite : une méthode inscrite pendant la connexion change de clé, ou n'en a plus.
             self.tenir_touchee(&p);
+            self.entrer(j)?;
             return Ok(RIEN);
         }
         let Some(j) = self.jeton else { return non(if r.sur() { w::NOBODY } else { w::UNCERTAIN }) };
@@ -828,8 +889,8 @@ impl Service {
                 let code = self.code()?;
                 self.registre.as_mut().unwrap().remplacer_code(&j, preuve, &code, &mut self.src)?;
             }
-            w::KEYS => {
-                let cles = r.cles(&j)?;
+            w::KEYS | w::CARDS => {
+                let cles = r.cles(&j, op == w::CARDS)?;
                 return Ok((cles.len() as u32, cles.iter().flat_map(|n| [n.as_bytes(), b"\n"]).flatten().copied().collect()));
             }
             w::TOTP => return Ok((r.totp(&j)?.into(), Vec::new())),
@@ -845,8 +906,8 @@ impl Service {
                 let code = if preuve.code_use() { Some(self.code()?) } else { None };
                 self.registre.as_mut().unwrap().retirer_totp(&j, &preuve, code.as_ref(), &mut self.src)?;
             }
-            w::KEY_ADD => self.ajouter_cle(&j, nom)?,
-            w::KEY_REMOVE => self.retirer_cle(&j, nom)?,
+            w::KEY_ADD | w::CARD_ADD => self.ajouter_cle(&j, nom, op == w::CARD_ADD)?,
+            w::KEY_REMOVE | w::CARD_REMOVE => self.retirer_cle(&j, nom, op == w::CARD_REMOVE)?,
             w::KEY_FREE => {
                 r.etat(&j)?;
                 r.consulter(&j, nom)?;

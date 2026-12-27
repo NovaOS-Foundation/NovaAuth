@@ -18,6 +18,7 @@ mod fido;
 mod magasin;
 mod mot_de_passe;
 mod registre;
+mod piv;
 mod totp;
 
 pub use coffre::{Cles, Code};
@@ -25,6 +26,7 @@ pub use fido::{Canal, CleNeuve, Panne, Touche, CLES_MAX};
 pub use etat::{CLES_TOTAL, nom_valide, Action, Compte, Etat, Evenement, Groupe, Methode, Statut, DUREE_DEFAUT, DUREE_MAX, EVENEMENTS_MAX, GROUPES_MAX, NOM_MAX, TABLE_MAX, TABLES_MAX, UTILISATEURS_MAX};
 pub use magasin::{image_vierge, lire, Lu, Support, EMPLACEMENT};
 pub use mot_de_passe::{Cout, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN};
+pub use piv::Carte;
 pub use totp::{CodeJuste, Graine};
 pub use registre::{Attente, Etape, Identite, Jeton, Planifie, Registre, Renouvellement, Seconde, Sources, SESSIONS_MAX};
 

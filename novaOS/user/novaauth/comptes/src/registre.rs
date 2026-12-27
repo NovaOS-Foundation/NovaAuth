@@ -8,6 +8,7 @@ use crate::{
     fido::{CLES_MAX, Canal, CleNeuve, Demandeur, Inscrite, Panne, Touche},
     magasin::{self, Support},
     mot_de_passe::{self, Atelier, Cout, Empreinte, Scelleur},
+    piv::{self, Carte},
     totp::{CodeJuste, Graine, Totp},
 };
 use alloc::{string::String, vec::Vec};
@@ -67,8 +68,22 @@ impl Attente {
     pub fn inscrire<C: Canal>(&self, canal: &mut C, compte: &str, avant: impl FnOnce(&mut C), src: &mut impl Sources) -> Result<CleNeuve, Panne> {
         self.demandeur().inscrire(canal, compte, avant, src)
     }
+    /// Cette clé doit être une carte à puce, prouvée par son code PIN.
+    pub fn exige_carte(&self) -> bool {
+        self.cles.first().is_some_and(|k| k.carte)
+    }
+    /// Une carte du compte, dont le code PIN vient d'être donné.
+    pub fn prouver_carte(&self, carte: &mut Carte<'_, impl Canal>, src: &mut impl Sources) -> Result<Touche, Panne> {
+        piv::prouver(carte, self.preuve.id, self.du_genre(true), src)
+    }
+    pub fn inscrire_carte(&self, carte: &mut Carte<'_, impl Canal>, src: &mut impl Sources) -> Result<CleNeuve, Panne> {
+        piv::inscrire(carte, self.preuve.id, self.du_genre(true), src)
+    }
+    fn du_genre(&self, carte: bool) -> &[Inscrite] {
+        if self.exige_carte() == carte { &self.cles } else { &[] }
+    }
     fn demandeur(&self) -> Demandeur<'_> {
-        Demandeur { domaine: self.domaine, compte: self.preuve.id, cles: &self.cles }
+        Demandeur { domaine: self.domaine, compte: self.preuve.id, cles: self.du_genre(false) }
     }
 }
 /// Seconde preuve d'un compte qui en demande une.
@@ -122,9 +137,14 @@ pub enum Etape {
 /// Méthode exigée d'un compte qui ne l'a pas.
 fn a_inscrire(c: &Compte) -> Option<Methode> {
     c.exigee.filter(|m| match m {
-        Methode::Yubikey => c.coffre.as_ref().is_none_or(|k| k.cles.is_empty()),
+        Methode::Yubikey => c.coffre.as_ref().is_none_or(|k| k.cles.is_empty() || k.a_cartes()),
+        Methode::Piv => c.coffre.as_ref().is_none_or(|k| !k.a_cartes()),
         Methode::Totp => c.totp.is_none(),
     })
+}
+
+fn genre(carte: bool) -> Methode {
+    if carte { Methode::Piv } else { Methode::Yubikey }
 }
 
 struct Session {
@@ -678,14 +698,14 @@ impl<S: Support> Registre<S> {
 
     // --- Clés de sécurité ---------------------------------------------------------------
 
-    /// Noms des clés du compte.
-    pub fn cles(&self, j: &Jeton) -> Resultat<Vec<String>> {
+    /// Noms des clés FIDO2 du compte, ou de ses cartes à puce.
+    pub fn cles(&self, j: &Jeton, carte: bool) -> Resultat<Vec<String>> {
         self.modifiable(j)?;
-        Ok(self.compte_de_session(j)?.coffre.iter().flat_map(|k| &k.cles).map(|k| k.nom.clone()).collect())
+        Ok(self.compte_de_session(j)?.coffre.iter().flat_map(|k| &k.cles).filter(|k| k.inscrite.carte == carte).map(|k| k.nom.clone()).collect())
     }
     /// Refus que `ajouter_cle` rendrait de toute façon, avant de faire toucher la clé.
-    pub fn ajout_possible(&self, j: &Jeton, nom: &str) -> Resultat<()> {
-        let cles = self.cles(j)?;
+    pub fn ajout_possible(&self, j: &Jeton, nom: &str, carte: bool) -> Resultat<()> {
+        let cles = self.cles(j, carte)?;
         if !nom_valide(nom) {
             return Err(Refus::Saisie);
         }
@@ -694,17 +714,19 @@ impl<S: Support> Registre<S> {
         }
         if cles.len() == CLES_MAX || self.etat.cles() >= CLES_TOTAL { Err(Refus::Plein) } else { Ok(()) }
     }
-    /// Avec la première clé, ou si le code vient de servir, `code` est neuf et déjà noté.
+    /// Des clés de l'autre genre sont remplacées. Avec la première clé, ou si le code vient de servir, `code` est neuf et déjà noté.
     /// `InscrireMethode` s'en passe.
     /// `mot` est le mot de passe donné à `confirmer`, dont l'enveloppe est refaite.
     pub fn ajouter_cle(&mut self, j: &Jeton, a: &Attente, r: &Renouvellement, nom: &str, neuve: CleNeuve, code: Option<&Code>, src: &mut impl Sources) -> Resultat<()> {
-        self.ajout_possible(j, nom)?;
+        let carte = neuve.inscrite.carte;
+        self.ajout_possible(j, nom, carte)?;
         let (id, mut k) = self.renouvelable(j, r)?;
         let (premiere, lien) = (!k.renforce(), self.lien(id));
         // Pendant une connexion, `PoserCode` suit.
         if (premiere || r.code_use) && code.is_none() && self.etape(j)? == Etape::Prete {
             return Err(Refus::Interdit);
         }
+        k.cles.retain(|k| k.inscrite.carte == carte);
         k.ajouter(&r.maitre, nom, neuve, lien, src);
         if premiere {
             k.poser_mot(&r.maitre, a.preuve.scelleur.as_ref().ok_or(Refus::Interdit)?, lien, src);
@@ -713,7 +735,7 @@ impl<S: Support> Registre<S> {
             k.poser_code(&r.maitre, code, lien, src);
         }
         // Une clé remplace les codes à 6 chiffres : elle prouve davantage.
-        self.retoucher_coffre(Action::AjouterCle, id, src, |c| (c.coffre, c.totp) = (Some(k), None))?;
+        self.retoucher_coffre(if carte { Action::AjouterCarte } else { Action::AjouterCle }, id, src, |c| (c.coffre, c.totp) = (Some(k), None))?;
         self.garder_parts(id, &r.maitre);
         Ok(())
     }
@@ -722,9 +744,9 @@ impl<S: Support> Registre<S> {
         let (id, mut k) = self.renouvelable(j, r)?;
         let lien = self.lien(id);
         let n = k.cles.iter().position(|k| k.nom == nom).ok_or(Refus::Absent)?;
-        k.cles.remove(n);
+        let carte = k.cles.remove(n).inscrite.carte;
         let derniere = k.cles.is_empty();
-        if derniere && self.etat.compte(id).is_some_and(|c| c.exigee == Some(Methode::Yubikey)) {
+        if derniere && self.etat.compte(id).is_some_and(|c| c.exigee == Some(genre(carte))) {
             return Err(Refus::Exigee);
         }
         if (derniere || r.code_use) && code.is_none() {
@@ -737,17 +759,17 @@ impl<S: Support> Registre<S> {
         if let Some(code) = code {
             k.poser_code(&r.maitre, code, lien, src);
         }
-        self.retoucher_coffre(Action::RetirerCle, id, src, |c| c.coffre = Some(k))?;
+        self.retoucher_coffre(if carte { Action::RetirerCarte } else { Action::RetirerCle }, id, src, |c| c.coffre = Some(k))?;
         self.garder_parts(id, &r.maitre);
         Ok(())
     }
     /// Refus que `retirer_cle` rendrait de toute façon, avant de faire toucher la clé.
-    pub fn retrait_possible(&self, j: &Jeton, nom: &str) -> Resultat<()> {
-        let cles = self.cles(j)?;
+    pub fn retrait_possible(&self, j: &Jeton, nom: &str, carte: bool) -> Resultat<()> {
+        let cles = self.cles(j, carte)?;
         if !cles.iter().any(|n| n == nom) {
             return Err(Refus::Absent);
         }
-        if cles.len() == 1 && self.auteur(j)?.exigee == Some(Methode::Yubikey) { Err(Refus::Exigee) } else { Ok(()) }
+        if cles.len() == 1 && self.auteur(j)?.exigee == Some(genre(carte)) { Err(Refus::Exigee) } else { Ok(()) }
     }
     /// Exige une méthode d'un compte. Une session ouverte continue : c'est la suivante qui
     /// demande l'inscription.

@@ -302,7 +302,7 @@ impl Scene {
     /// Ajoute une clé avec la preuve que donne `preuve`, s'il en faut une.
     fn ajouter(&mut self, j: &Jeton, mot: &[u8], preuve: Option<&mut Yubikey>, neuve: &mut Yubikey, nom: &str) -> Result<(), String> {
         let (r, m) = (&mut self.r, &mut self.m);
-        r.ajout_possible(j, nom).map_err(|e| format!("{e:?}"))?;
+        r.ajout_possible(j, nom, false).map_err(|e| format!("{e:?}"))?;
         let a = r.confirmer(j, mot, m).map_err(|e| format!("{e:?}"))?;
         assert_eq!(a.exige_cle(), preuve.is_some());
         let t = preuve.map(|k| a.prouver(k, m).ok().unwrap());
@@ -353,7 +353,7 @@ fn deux_preuves_sur_trois_et_jamais_une() {
         assert_eq!(s.ajouter(&j, A, Some(&mut un), &mut meme, "encore"), Err("DejaInscrite".into()));
         assert_eq!(s.ajouter(&j, A, Some(&mut un), &mut deux, "bureau"), Err("Existe".into()));
         s.ajouter(&j, A, Some(&mut un), &mut deux, "secours").unwrap();
-        assert_eq!(s.r.cles(&j).unwrap(), ["bureau", "secours"]);
+        assert_eq!(s.r.cles(&j, false).unwrap(), ["bureau", "secours"]);
         // Dans la session, un mot de passe redemandé n'exige pas de toucher à nouveau.
         let surprotege = s.r.ouvrir_surprotege(&j, A, 7, &mut s.m).ok().unwrap();
         s.relire();
@@ -496,7 +496,7 @@ fn coffre_abandonne_avec_ses_cles() {
     let j = s.avec_cle("alice", P, &mut un).unwrap();
     let j = s.r.choisir_mot_de_passe(&j, B, &mut s.m).ok().unwrap();
     s.r.creer_coffre(&j, true, true, Some(&Code::neuf(&mut s.m)), &mut s.m).unwrap();
-    assert!(!s.fichiers(&j) && s.r.cles(&j).unwrap().is_empty());
+    assert!(!s.fichiers(&j) && s.r.cles(&j, false).unwrap().is_empty());
     assert!(!s.r.connecter("alice", B, &mut s.m).ok().unwrap().exige_cle());
 }
 
@@ -515,10 +515,10 @@ fn verrou_exige_les_deux() {
     assert_eq!(s.r.deverrouiller(&j, &a, Seconde::Aucune, true, &mut s.m), Err(Refus::Echec));
     assert_eq!(s.r.deverrouiller(&j, &a, Seconde::Code(&code), true, &mut s.m), Err(Refus::Interdit));
     assert_eq!(a.prouver(&mut autre, &mut s.m).err(), Some(Panne::Inconnue));
-    assert!(s.r.cles(&j).is_err());
+    assert!(s.r.cles(&j, false).is_err());
     let t = a.prouver(&mut un, &mut s.m).ok().unwrap();
     s.r.deverrouiller(&j, &a, Seconde::Cle(&t), true, &mut s.m).unwrap();
-    assert_eq!(s.r.cles(&j).unwrap().len(), 1);
+    assert_eq!(s.r.cles(&j, false).unwrap().len(), 1);
     // Une preuve déjà prise ne vaut plus après un changement de mot de passe.
     let a = s.r.connecter("alice", A, &mut s.m).ok().unwrap();
     let t = a.prouver(&mut un, &mut s.m).ok().unwrap();
@@ -665,7 +665,7 @@ fn methode_exigee_par_un_administrateur() {
     let b = s.avec_cle("bob", B, &mut une).unwrap();
     assert!(s.r.prendre_cles(&b).ok().unwrap().0.fichiers[..] == siens);
     // La dernière clé ne se retire pas, et seul un administrateur lève l'exigence.
-    assert_eq!(s.r.retrait_possible(&b, "yubikey"), Err(Refus::Exigee));
+    assert_eq!(s.r.retrait_possible(&b, "yubikey", false), Err(Refus::Exigee));
     let a = s.r.confirmer(&b, B, &mut s.m).ok().unwrap();
     let t = a.prouver(&mut une, &mut s.m).ok().unwrap();
     let p = s.r.renouveler(&b, &a, Seconde::Cle(&t), &mut s.m).ok().unwrap();
