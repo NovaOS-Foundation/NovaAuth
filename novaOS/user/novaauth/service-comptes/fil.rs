@@ -11,6 +11,7 @@ pub const REPONDRE: u32 = 2;
 /// Fait saisir un secret sur la ligne du noyau, sous une question de `detail`
 /// octets. Le secret remplace la question dans le tampon de `SECRET` octets.
 /// `CANCELLED` : saisie abandonnée. Aucun programme ne voit ces frappes.
+/// Avec `VISIBLE` dans `detail`, la réponse s'affiche : elle n'est pas secrète.
 pub const SAISIR: u32 = 3;
 /// `detail` = 1 : masque l'écran et retire le clavier à la session. 0 : les rend.
 pub const VERROU: u32 = 4;
@@ -26,6 +27,43 @@ pub const POSER: u32 = 8;
 pub const PUBLIER: u32 = 9;
 /// Millisecondes depuis le démarrage.
 pub const HEURE: u32 = 10;
+/// Clés des fichiers du compte `CLES`, à remettre avant son identité.
+pub const CLES: u32 = 11;
+/// Copie la demande du service de fichiers en attente dans `DEMANDE_MAX` octets, et
+/// rend sa longueur. Zéro : aucune.
+pub const DEMANDE: u32 = 12;
+/// Accorde cette demande : sa racine puis la clé, comme `ACCORD`, puis la durée en minutes
+/// pendant laquelle le même programme n'aura plus à demander. Zéro : une seule fois.
+pub const ACCORDER: u32 = 13;
+pub const VISIBLE: u32 = 1 << 16;
+
+// --- Service de fichiers, avec sa propre clé de portail ---------------------------
+
+/// Pose une demande de `detail` octets : action, rang du programme pour `A_OUVRIR`, six
+/// zéros, racine, puis le chemin résolu par le service. Rend 1 si un accord de durée vaut
+/// encore : il n'y a alors rien à demander. Une demande chasse la précédente et son accord.
+pub const F_DEMANDER: u32 = 1;
+/// Prend l'accord donné, `ACCORD` octets, une seule fois. `DENIED` : pas d'accord. Pour
+/// `A_OUVRIR`, l'accord ne vaut ensuite que pour le prochain lancement du programme montré.
+pub const F_PRENDRE: u32 = 2;
+/// Nombre de fermetures : verrou d'écran, fin du programme accordé, ou lancement d'un
+/// autre. Une nouvelle ferme ce qui est surprotégé.
+pub const F_VERROUS: u32 = 3;
+
+pub const A_PROTEGER: u8 = 1;
+pub const A_OUVRIR: u8 = 2;
+/// Rendre partageable une copie d'une donnée surprotégée.
+pub const A_PARTAGER: u8 = 3;
+pub const DEMANDE_TETE: usize = 16;
+pub const DEMANDE_MAX: usize = 1024;
+pub const ACCORD: usize = 40;
+pub const ACCORD_DUREE: usize = ACCORD + 8;
+pub const DUREE_MAX: u64 = 60;
+/// Clés d'une session : compte (16), clé des fichiers (32), coffre (4), un octet si le
+/// dossier personnel est chiffré, trois à zéro.
+pub const CLES_OCTETS: usize = 56;
+/// Configuration du service de fichiers : `CLES_OCTETS` sans le compte, puis sa clé de portail.
+pub const C_FICHIERS: usize = 480;
 
 /// Demande de la session nsh.
 pub const DE_SESSION: u32 = 0;

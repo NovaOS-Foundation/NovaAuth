@@ -5,6 +5,8 @@ use std::{cell::RefCell, rc::Rc};
 const COUT: Cout = Cout { memoire_kio: 8, passes: 1, voies: 1 };
 const A: &[u8] = b"mot de passe a";
 const B: &[u8] = b"mot de passe b";
+/// Donné par un administrateur.
+const P: &[u8] = b"mot provisoire";
 
 #[derive(Clone)]
 struct Cle {
@@ -60,7 +62,26 @@ fn alice() -> (Registre<Cle>, Cle, Monde, Jeton) {
     let (cle, mut m) = (Cle::neuve(), monde());
     let mut r = Registre::ouvrir(cle.clone(), COUT).ok().unwrap();
     let j = r.premier_compte("alice", A, &mut m).ok().unwrap();
+    coffre(&mut r, &j, &mut m);
     (r, cle, m, j)
+}
+/// Répond « oui » au chiffrement et rend le code de secours et les clés.
+fn coffre(r: &mut Registre<Cle>, j: &Jeton, m: &mut Monde) -> (Code, Cles) {
+    assert_eq!(r.etape(j), Ok(Etape::CreerCoffre));
+    let code = Code::neuf(m);
+    r.creer_coffre(j, true, false, &code, m).unwrap();
+    let (cles, chiffre) = r.prendre_cles(j).ok().unwrap();
+    assert!(chiffre);
+    (code, cles)
+}
+/// Compte créé, puis première connexion menée au bout avec le mot de passe `B`.
+fn installer(r: &mut Registre<Cle>, j: &Jeton, nom: &str, administrateur: bool, m: &mut Monde) -> (Code, Cles) {
+    r.creer(j, nom, P, administrateur, m).unwrap();
+    let k = r.connecter(nom, P, m).ok().unwrap();
+    let k = r.choisir_mot_de_passe(&k, B, m).ok().unwrap();
+    let rendu = coffre(r, &k, m);
+    r.deconnecter(&k, true, m).unwrap();
+    rendu
 }
 fn rouvrir(cle: &Cle) -> Resultat<Registre<Cle>> {
     Registre::ouvrir(Cle::avec(cle.copie()), COUT)
@@ -112,7 +133,7 @@ fn chaque_octet_de_l_entete_et_du_corps_est_couvert() {
 #[test]
 fn comptes_et_audit_apres_redemarrage() {
     let (mut r, cle, mut m, j) = alice();
-    r.creer(&j, "bob", B, false, &mut m).unwrap();
+    installer(&mut r, &j, "bob", false, &mut m);
     r.verrouiller(&j, true, &mut m).unwrap();
     r.deverrouiller(&j, A, true, &mut m).unwrap();
     r.deconnecter(&j, true, &mut m).unwrap();
@@ -127,7 +148,9 @@ fn comptes_et_audit_apres_redemarrage() {
     let a = r.connecter("alice", A, &mut m).ok().unwrap();
     use Action::*;
     let vus: Vec<_> = r.etat(&a).unwrap().evenements.iter().map(|e| e.action).collect();
-    assert_eq!(vus, [PremierCompte, Ouvrir, Creer, Verrouiller, Deverrouiller, Fermer, Ouvrir, Ouvrir]);
+    assert_eq!(vus, [
+        PremierCompte, Ouvrir, CreerCoffre, Creer, Ouvrir, MotDePasse, CreerCoffre, Fermer, Verrouiller, Deverrouiller, Fermer, Ouvrir, Ouvrir,
+    ]);
 }
 
 #[test]
@@ -148,7 +171,7 @@ fn verrou_bloque_tout_jusqu_au_mot_de_passe() {
 #[test]
 fn utilisateur_ordinaire_sans_pouvoir() {
     let (mut r, _, mut m, j) = alice();
-    r.creer(&j, "bob", B, false, &mut m).unwrap();
+    installer(&mut r, &j, "bob", false, &mut m);
     let b = r.connecter("bob", B, &mut m).ok().unwrap();
     for e in [
         r.creer(&b, "eve", B, true, &mut m), r.supprimer(&b, "alice", &mut m), r.suspendre(&b, "alice", true, &mut m),
@@ -165,7 +188,7 @@ fn utilisateur_ordinaire_sans_pouvoir() {
 #[test]
 fn retraits_ferment_les_sessions() {
     let (mut r, _, mut m, j) = alice();
-    r.creer(&j, "bob", B, false, &mut m).unwrap();
+    installer(&mut r, &j, "bob", false, &mut m);
     r.creer_groupe(&j, "projet", &mut m).unwrap();
     r.membre(&j, "bob", "projet", true, &mut m).unwrap();
     let b = r.connecter("bob", B, &mut m).ok().unwrap();
@@ -288,7 +311,7 @@ fn saisies_refusees() {
 fn registre_plein_tient_dans_son_emplacement() {
     let (mut r, cle, mut m, j) = alice();
     for i in 1..UTILISATEURS_MAX {
-        r.creer(&j, &format!("{}{i:02}", "u".repeat(NOM_MAX - 2)), B, false, &mut m).unwrap();
+        installer(&mut r, &j, &format!("{}{i:02}", "u".repeat(NOM_MAX - 2)), false, &mut m);
     }
     assert_eq!(refus(r.creer(&j, "encore", B, false, &mut m)), Refus::Plein);
     for _ in 0..EVENEMENTS_MAX {
@@ -297,7 +320,8 @@ fn registre_plein_tient_dans_son_emplacement() {
     }
     let e = r.etat(&j).unwrap();
     assert_eq!(e.evenements.len(), EVENEMENTS_MAX);
-    assert_eq!(e.premier, (UTILISATEURS_MAX + 1 + EVENEMENTS_MAX) as u64);
+    // Trois traces pour alice, cinq pour chaque autre compte.
+    assert_eq!(e.premier, (3 + 5 * (UTILISATEURS_MAX - 1) + EVENEMENTS_MAX) as u64);
     assert_eq!(rouvrir(&cle).ok().unwrap().generation(), r.generation());
 }
 
@@ -330,4 +354,185 @@ fn sessions_sans_la_cle() {
     *cle.coupure.borrow_mut() = Some(0);
     assert_eq!(refus(r.creer_groupe(&j, "autre", &mut m)), Refus::Incertain);
     assert!(!r.sur());
+}
+
+#[test]
+fn rien_avant_la_fin_de_la_connexion() {
+    let (mut r, _, mut m, j) = alice();
+    r.creer(&j, "bob", P, true, &mut m).unwrap();
+    let b = r.connecter("bob", P, &mut m).ok().unwrap();
+    assert_eq!(r.etape(&b), Ok(Etape::ChoisirMotDePasse));
+    let code = Code::neuf(&mut m);
+    let rien = |r: &mut Registre<Cle>, b: &Jeton, m: &mut Monde| {
+        assert_eq!(refus(r.qui(b)), Refus::Interdit);
+        assert_eq!(refus(r.creer(b, "eve", B, true, m)), Refus::Interdit);
+        assert_eq!(refus(r.prendre_cles(b)), Refus::Interdit);
+        assert_eq!(refus(r.ouvrir_surprotege(b, P, 1, m)), Refus::Interdit);
+        assert_eq!(refus(r.poser_code(b, &Code::neuf(m), m)), Refus::Interdit);
+        assert_eq!(refus(r.rouvrir_coffre(b, P, m)), Refus::Interdit);
+        assert_eq!(refus(r.creer_coffre(b, true, true, &Code::neuf(m), m)), Refus::Interdit);
+    };
+    rien(&mut r, &b, &mut m);
+    assert_eq!(refus(r.creer_coffre(&b, true, false, &code, &mut m)), Refus::Interdit);
+    // Garder le mot de passe que l'administrateur connaît est refusé.
+    assert_eq!(refus(r.choisir_mot_de_passe(&b, P, &mut m)), Refus::Existe);
+    let b = r.choisir_mot_de_passe(&b, B, &mut m).ok().unwrap();
+    assert_eq!(r.etape(&b), Ok(Etape::CreerCoffre));
+    rien(&mut r, &b, &mut m);
+    r.creer_coffre(&b, false, false, &code, &mut m).unwrap();
+    assert!(!r.prendre_cles(&b).ok().unwrap().1);
+    assert!(r.qui(&b).is_ok());
+    // Les clés ne sont données qu'une fois, et le coffre ne se refait pas.
+    assert_eq!(refus(r.prendre_cles(&b)), Refus::Interdit);
+    assert_eq!(refus(r.creer_coffre(&b, true, true, &code, &mut m)), Refus::Interdit);
+}
+
+/// Mêmes clés à chaque connexion, quel que soit le mot de passe.
+#[test]
+fn cles_stables_et_propres_a_chacun() {
+    let (mut r, cle, mut m, j) = alice();
+    let (_, k) = installer(&mut r, &j, "bob", false, &mut m);
+    let (_, autre) = installer(&mut r, &j, "carol", false, &mut m);
+    assert!(k.fichiers != autre.fichiers && k.coffre != autre.coffre);
+    let b = r.connecter("bob", B, &mut m).ok().unwrap();
+    let (relu, _) = r.prendre_cles(&b).ok().unwrap();
+    assert!(relu.fichiers == k.fichiers && relu.coffre == k.coffre);
+    let s = r.ouvrir_surprotege(&b, B, 9, &mut m).unwrap();
+    assert!(*s != *k.fichiers && *s != *r.ouvrir_surprotege(&b, B, 10, &mut m).unwrap());
+    assert_eq!(refus(r.ouvrir_surprotege(&b, A, 9, &mut m)), Refus::Echec);
+    let b = r.changer_mot_de_passe(&b, B, A, &mut m).ok().unwrap();
+    assert_eq!(r.etape(&b), Ok(Etape::Prete));
+    let mut r = rouvrir(&cle).ok().unwrap();
+    let b = r.connecter("bob", A, &mut m).ok().unwrap();
+    assert!(r.prendre_cles(&b).ok().unwrap().0.fichiers == k.fichiers);
+    assert!(*r.ouvrir_surprotege(&b, A, 9, &mut m).unwrap() == *s);
+    // Un compte refait sous le même nom n'hérite de rien.
+    let j = r.connecter("alice", A, &mut m).ok().unwrap();
+    r.supprimer(&j, "bob", &mut m).unwrap();
+    assert!(installer(&mut r, &j, "bob", false, &mut m).1.fichiers != k.fichiers);
+}
+
+/// L'administrateur remplace le mot de passe : il n'ouvre rien pour autant.
+#[test]
+fn mot_de_passe_impose_sans_acces_aux_fichiers() {
+    for avec_code in [false, true] {
+        let (mut r, _, mut m, j) = alice();
+        let (code, k) = installer(&mut r, &j, "bob", false, &mut m);
+        r.imposer_mot_de_passe(&j, A, "bob", P, &mut m).unwrap();
+        let b = r.connecter("bob", P, &mut m).ok().unwrap();
+        assert_eq!(r.etape(&b), Ok(Etape::ChoisirMotDePasse));
+        let b = r.choisir_mot_de_passe(&b, A, &mut m).ok().unwrap();
+        assert_eq!(r.etape(&b), Ok(Etape::RouvrirCoffre));
+        assert_eq!(refus(r.prendre_cles(&b)), Refus::Interdit);
+        for _ in 0..3 {
+            assert_eq!(refus(r.rouvrir_coffre(&b, P, &mut m)), Refus::Echec);
+        }
+        // Les essais sont ralentis ici aussi.
+        assert!(matches!(refus(r.rouvrir_coffre(&b, B, &mut m)), Refus::Patienter(_)));
+        m.t += 1000;
+        r.rouvrir_coffre(&b, if avec_code { code.texte().as_bytes().to_vec() } else { B.to_vec() }.as_slice(), &mut m).unwrap();
+        if avec_code {
+            // Un code ne sert qu'une fois.
+            assert_eq!(r.etape(&b), Ok(Etape::PoserCode));
+            assert_eq!(refus(r.prendre_cles(&b)), Refus::Interdit);
+            r.poser_code(&b, &Code::neuf(&mut m), &mut m).unwrap();
+            assert_eq!(refus(r.connecter("bob", code.texte().as_bytes(), &mut m)), Refus::Echec);
+        }
+        assert!(r.prendre_cles(&b).ok().unwrap().0.fichiers == k.fichiers);
+        let b = r.connecter("bob", A, &mut m).ok().unwrap();
+        assert!(r.prendre_cles(&b).ok().unwrap().0.fichiers == k.fichiers);
+    }
+    // Sans l'ancien mot de passe ni le code : seulement un coffre neuf.
+    let (mut r, _, mut m, j) = alice();
+    let (code, k) = installer(&mut r, &j, "bob", false, &mut m);
+    r.imposer_mot_de_passe(&j, A, "bob", P, &mut m).unwrap();
+    let b = r.connecter("bob", P, &mut m).ok().unwrap();
+    let b = r.choisir_mot_de_passe(&b, A, &mut m).ok().unwrap();
+    assert_eq!(refus(r.creer_coffre(&b, true, false, &Code::neuf(&mut m), &mut m)), Refus::Interdit);
+    r.creer_coffre(&b, true, true, &Code::neuf(&mut m), &mut m).unwrap();
+    assert!(r.prendre_cles(&b).ok().unwrap().0.coffre != k.coffre);
+    assert_eq!(refus(r.connecter("bob", code.texte().as_bytes(), &mut m)), Refus::Echec);
+}
+
+#[test]
+fn code_de_secours_a_la_place_du_mot_de_passe() {
+    let (mut r, _, mut m, j) = alice();
+    let (code, k) = installer(&mut r, &j, "bob", false, &mut m);
+    let texte = code.texte().to_lowercase();
+    // Celui de bob n'ouvre que le compte de bob, et ne déverrouille pas l'écran.
+    assert_eq!(refus(r.connecter("alice", texte.as_bytes(), &mut m)), Refus::Echec);
+    assert_eq!(refus(r.connecter("bob", Code::neuf(&mut m).texte().as_bytes(), &mut m)), Refus::Echec);
+    let b = r.connecter("bob", texte.as_bytes(), &mut m).ok().unwrap();
+    assert_eq!(r.etape(&b), Ok(Etape::ChoisirMotDePasse));
+    let b = r.choisir_mot_de_passe(&b, A, &mut m).ok().unwrap();
+    // Un code sert une fois.
+    assert_eq!(r.etape(&b), Ok(Etape::PoserCode));
+    assert_eq!(refus(r.connecter("bob", texte.as_bytes(), &mut m)), Refus::Echec);
+    let neuf = Code::neuf(&mut m);
+    r.poser_code(&b, &neuf, &mut m).unwrap();
+    assert!(r.prendre_cles(&b).ok().unwrap().0.fichiers == k.fichiers);
+    assert!(r.connecter("bob", neuf.texte().as_bytes(), &mut m).is_ok());
+    r.suspendre(&j, "bob", true, &mut m).unwrap();
+    assert_eq!(refus(r.connecter("bob", neuf.texte().as_bytes(), &mut m)), Refus::Echec);
+}
+
+/// L'ancien code vaut jusqu'à ce que le neuf soit enregistré, et plus du tout ensuite.
+#[test]
+fn code_de_secours_renouvele() {
+    let (mut r, _, mut m, j) = alice();
+    let (vieux, k) = installer(&mut r, &j, "bob", false, &mut m);
+    let b = r.connecter("bob", B, &mut m).ok().unwrap();
+    // Ni sans le mot de passe, ni avec le code lui-même.
+    r.prendre_cles(&b).ok().unwrap();
+    assert_eq!(refus(r.renouveler_code(&b, A, &mut m)), Refus::Echec);
+    assert_eq!(refus(r.renouveler_code(&b, vieux.texte().as_bytes(), &mut m)), Refus::Echec);
+    drop(r.renouveler_code(&b, B, &mut m).ok().unwrap());
+    assert!(r.connecter("bob", vieux.texte().as_bytes(), &mut m).is_ok());
+    let (preuve, neuf) = (r.renouveler_code(&b, B, &mut m).ok().unwrap(), Code::neuf(&mut m));
+    // La preuve de bob ne sert pas dans la session d'alice.
+    assert_eq!(r.etape(&j), Ok(Etape::Prete));
+    let encore = r.renouveler_code(&b, B, &mut m).ok().unwrap();
+    assert_eq!(refus(r.remplacer_code(&j, encore, &neuf, &mut m)), Refus::Interdit);
+    r.remplacer_code(&b, preuve, &neuf, &mut m).unwrap();
+    assert_eq!(refus(r.connecter("bob", vieux.texte().as_bytes(), &mut m)), Refus::Echec);
+    let b = r.connecter("bob", neuf.texte().as_bytes(), &mut m).ok().unwrap();
+    let b = r.choisir_mot_de_passe(&b, A, &mut m).ok().unwrap();
+    r.poser_code(&b, &Code::neuf(&mut m), &mut m).unwrap();
+    assert!(r.prendre_cles(&b).ok().unwrap().0.fichiers == k.fichiers);
+}
+
+/// Coupure pendant la première connexion : elle reprend où elle en était.
+#[test]
+fn premiere_connexion_coupee() {
+    let (mut r, cle, mut m, j) = alice();
+    r.creer(&j, "bob", P, false, &mut m).unwrap();
+    let b = r.connecter("bob", P, &mut m).ok().unwrap();
+    r.choisir_mot_de_passe(&b, B, &mut m).ok().unwrap();
+    let mut r = rouvrir(&cle).ok().unwrap();
+    let b = r.connecter("bob", B, &mut m).ok().unwrap();
+    coffre(&mut r, &b, &mut m);
+}
+
+/// Aucune clé en clair sur le support.
+#[test]
+fn rien_de_secret_sur_le_support() {
+    let (mut r, cle, mut m, j) = alice();
+    let (code, k) = installer(&mut r, &j, "bob", false, &mut m);
+    let image = cle.copie();
+    let present = |s: &[u8]| image.windows(s.len()).any(|f| f == s);
+    assert!(!present(&*k.fichiers) && !present(&k.coffre) && !present(code.texte().as_bytes()) && !present(B));
+}
+
+/// Durée d'un accord : quinze minutes, réglable avec le mot de passe seulement.
+#[test]
+fn duree_des_accords_par_compte() {
+    let (mut r, _, mut m, j) = alice();
+    installer(&mut r, &j, "bob", false, &mut m);
+    assert_eq!(r.duree(&j), Ok(15));
+    assert_eq!(refus(r.choisir_duree(&j, B, 30, &mut m)), Refus::Echec);
+    assert_eq!(refus(r.choisir_duree(&j, A, DUREE_MAX + 1, &mut m)), Refus::Saisie);
+    r.choisir_duree(&j, A, 0, &mut m).unwrap();
+    assert_eq!(r.duree(&j), Ok(0));
+    let b = r.connecter("bob", B, &mut m).ok().unwrap();
+    assert_eq!(r.duree(&b), Ok(15));
 }
