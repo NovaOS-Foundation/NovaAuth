@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Contenu du registre et son codage : longueurs explicites, petit-boutiste,
 //! toute incohérence refusée à la lecture.
-use crate::{Id, Refus, Resultat, coffre::{Coffre, ENVELOPPES_MAX, Enveloppe, Sceau}, mot_de_passe::{Cout, Empreinte}};
+use crate::{Id, Refus, Resultat, coffre::{CleGardee, Coffre, ENVELOPPES_MAX, Enveloppe, Sceau}, fido::{CLES_MAX, IDENTIFIANT_MAX, Inscrite}, mot_de_passe::{Cout, Empreinte}, totp::Totp};
 use alloc::{collections::VecDeque, string::String, vec::Vec};
 
 pub const NOM_MAX: usize = 32;
@@ -13,6 +13,8 @@ pub const DUREE_MAX: u8 = 60;
 /// Octets d'une table crontab, et de toutes ensemble : le reste du registre garde sa place.
 pub const TABLE_MAX: usize = 16 * 1024;
 pub const TABLES_MAX: usize = 128 * 1024;
+/// Clés de sécurité de tous les comptes ensemble, pour la même raison.
+pub const CLES_TOTAL: usize = 48;
 /// Au-delà, le plus ancien évènement est retiré ; `premier` dit combien l'ont été.
 pub const EVENEMENTS_MAX: usize = 256;
 
@@ -23,6 +25,30 @@ pub enum Statut {
     Suspendu = 2,
     /// Tombe : garde l'identifiant, sans mot de passe ni groupe.
     Supprime = 3,
+}
+
+/// Seconde preuve qu'un administrateur peut exiger d'un compte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Methode {
+    /// Clé de sécurité FIDO2.
+    Yubikey = 1,
+    /// Codes à 6 chiffres d'une application.
+    Totp = 2,
+    /// Carte à puce PIV, avec son code PIN.
+    Piv = 3,
+}
+impl Methode {
+    const TOUTES: [(Self, &str); 3] = [(Self::Yubikey, "yubikey"), (Self::Totp, "totp"), (Self::Piv, "piv")];
+    pub fn nom(self) -> &'static str {
+        Self::TOUTES.iter().find(|m| m.0 == self).map_or("", |m| m.1)
+    }
+    pub fn nommee(nom: &str) -> Option<Self> {
+        Self::TOUTES.iter().find(|m| m.1 == nom).map(|m| m.0)
+    }
+    fn lire(n: u8) -> Option<Self> {
+        Self::TOUTES.iter().find(|m| m.0 as u8 == n).map(|m| m.0)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -44,8 +70,13 @@ pub struct Compte {
     /// Minutes pendant lesquelles un programme autorisé sur une donnée surprotégée n'a plus à
     /// redemander. Zéro : à chaque lancement.
     pub duree: u8,
+    /// Méthode exigée par un administrateur. Le compte l'inscrit à sa prochaine connexion, et
+    /// ne peut plus s'en passer.
+    pub exigee: Option<Methode>,
     /// Absent jusqu'à la première connexion.
     pub(crate) coffre: Option<Coffre>,
+    /// Codes à 6 chiffres. Jamais avec une clé de sécurité, qui prouve davantage.
+    pub(crate) totp: Option<Totp>,
     /// Tâches planifiées, telles que tapées. Une table vide n'est pas une table absente.
     pub(crate) table: Option<Vec<u8>>,
 }
@@ -93,13 +124,30 @@ pub enum Action {
     LireTable = 24,
     /// Table d'un autre compte demandée sans en avoir le droit.
     RefuserTable = 25,
+    /// Clé de sécurité ajoutée à un compte, ou retirée.
+    AjouterCle = 26,
+    RetirerCle = 27,
+    /// Clés d'un compte retirées par un administrateur.
+    LibererCles = 28,
+    /// Connexion avec le code de secours à la place de la clé de sécurité.
+    OuvrirSansCle = 29,
+    /// Méthode de connexion exigée d'un compte, ou plus.
+    ExigerMethode = 30,
+    LeverMethode = 31,
+    /// Codes à 6 chiffres d'une application, ajoutés ou retirés.
+    PoserTotp = 32,
+    RetirerTotp = 33,
+    /// Carte à puce PIV ajoutée à un compte, ou retirée.
+    AjouterCarte = 34,
+    RetirerCarte = 35,
 }
 impl Action {
     fn lire(n: u8) -> Option<Self> {
         use Action::*;
         [PremierCompte, Creer, Supprimer, Suspendre, Reactiver, MotDePasse, CreerGroupe, SupprimerGroupe, AjouterMembre,
          RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer, CreerCoffre, RouvrirCoffre, OuvrirParCode, OuvrirSurprotege, ChoisirDuree, RenouvelerCode,
-         PoserTable, SupprimerTable, LireTable, RefuserTable]
+         PoserTable, SupprimerTable, LireTable, RefuserTable, AjouterCle, RetirerCle, LibererCles, OuvrirSansCle,
+         ExigerMethode, LeverMethode, PoserTotp, RetirerTotp, AjouterCarte, RetirerCarte]
             .into_iter().find(|a| *a as u8 == n)
     }
 }
@@ -158,6 +206,9 @@ impl<'a> Lecture<'a> {
     fn cout(&mut self) -> Resultat<Cout> {
         Ok(Cout { memoire_kio: self.u32()?, passes: self.u32()?, voies: self.u32()? })
     }
+    fn enveloppe(&mut self, sceau: Sceau) -> Resultat<Enveloppe> {
+        Ok(Enveloppe { sceau, nonce: self.fixe()?, marque: self.fixe()?, cle: self.fixe()? })
+    }
     fn nombre(&mut self, max: usize) -> Resultat<usize> {
         let n = u16::from_le_bytes(self.fixe()?).into();
         if n > max { Err(Refus::Illisible) } else { Ok(n) }
@@ -173,6 +224,11 @@ fn ecrire_nombre(v: &mut Vec<u8>, n: usize) {
 }
 fn ecrire_cout(v: &mut Vec<u8>, c: Cout) {
     [c.memoire_kio, c.passes, c.voies].iter().for_each(|n| v.extend(n.to_le_bytes()));
+}
+fn ecrire_enveloppe(v: &mut Vec<u8>, e: &Enveloppe) {
+    v.extend(e.nonce);
+    v.extend(e.marque);
+    v.extend(e.cle);
 }
 fn ecrire_nom(v: &mut Vec<u8>, s: &str) {
     v.push(s.len() as u8);
@@ -205,6 +261,9 @@ impl Etat {
     pub(crate) fn tables(&self) -> usize {
         self.comptes.iter().filter_map(|c| c.table.as_ref()).map(Vec::len).sum()
     }
+    pub(crate) fn cles(&self) -> usize {
+        self.comptes.iter().filter_map(|c| c.coffre.as_ref()).map(|k| k.cles.len()).sum()
+    }
     pub(crate) fn noter(&mut self, e: Evenement) {
         if self.evenements.len() == EVENEMENTS_MAX {
             self.evenements.pop_front();
@@ -228,7 +287,7 @@ impl Etat {
                 v.extend(e.sel);
                 v.extend(e.valeur);
             }
-            v.extend([u8::from(c.provisoire), u8::from(c.chiffre), c.duree]);
+            v.extend([u8::from(c.provisoire), u8::from(c.chiffre), c.duree, c.exigee.map_or(0, |m| m as u8)]);
             let enveloppes = c.coffre.as_ref().map_or(&[][..], |c| &c.enveloppes);
             ecrire_nombre(&mut v, enveloppes.len());
             for e in enveloppes {
@@ -239,10 +298,27 @@ impl Etat {
                         v.extend(sel);
                     }
                     Sceau::Code => v.push(2),
+                    Sceau::Paire(n) => v.extend([3, n]),
+                    Sceau::Cle => unreachable!("refusé par `coherent`"),
                 }
-                v.extend(e.nonce);
-                v.extend(e.marque);
-                v.extend(e.cle);
+                ecrire_enveloppe(&mut v, e);
+            }
+            let cles = c.coffre.as_ref().map_or(&[][..], |c| &c.cles);
+            ecrire_nombre(&mut v, cles.len());
+            for k in cles {
+                ecrire_nom(&mut v, &k.nom);
+                v.push(k.inscrite.carte.into());
+                v.push(k.inscrite.identifiant.len() as u8);
+                v.extend(&k.inscrite.identifiant);
+                v.extend(k.inscrite.publique);
+                v.extend(k.inscrite.compteur.to_le_bytes());
+                ecrire_enveloppe(&mut v, &k.enveloppe);
+            }
+            v.push(c.totp.is_some().into());
+            if let Some(t) = &c.totp {
+                v.extend(t.sel);
+                v.extend(t.ecart.to_le_bytes());
+                v.extend(t.dernier.to_le_bytes());
             }
             v.push(c.table.is_some().into());
             if let Some(t) = &c.table {
@@ -288,22 +364,42 @@ impl Etat {
                 None
             };
             let (provisoire, chiffre, duree) = (l.booleen()?, l.booleen()?, l.octet()?);
+            let exigee = match l.octet()? {
+                0 => None,
+                n => Some(Methode::lire(n).ok_or(Refus::Illisible)?),
+            };
             let enveloppes = (0..l.nombre(ENVELOPPES_MAX)?).map(|_| {
                 let sceau = match l.octet()? {
                     1 => Sceau::Mot { cout: l.cout()?, sel: l.fixe()? },
                     2 => Sceau::Code,
+                    3 => Sceau::Paire(l.octet()?),
                     _ => return Err(Refus::Illisible),
                 };
-                Ok(Enveloppe { sceau, nonce: l.fixe()?, marque: l.fixe()?, cle: l.fixe()? })
+                l.enveloppe(sceau)
             }).collect::<Resultat<Vec<_>>>()?;
-            let coffre = (!enveloppes.is_empty()).then_some(Coffre { enveloppes });
+            let cles = (0..l.nombre(CLES_MAX)?).map(|_| {
+                let (nom, carte) = (l.nom()?, l.booleen()?);
+                let n = usize::from(l.octet()?);
+                let identifiant = l.octets(n).ok().filter(|_| n <= IDENTIFIANT_MAX).ok_or(Refus::Illisible)?.to_vec();
+                let inscrite = Inscrite { carte, identifiant, publique: l.fixe()?, compteur: l.u32()? };
+                Ok(CleGardee { nom, inscrite, enveloppe: l.enveloppe(Sceau::Cle)? })
+            }).collect::<Resultat<Vec<_>>>()?;
+            if enveloppes.is_empty() && !cles.is_empty() {
+                return Err(Refus::Illisible);
+            }
+            let coffre = (!enveloppes.is_empty()).then_some(Coffre { enveloppes, cles });
+            let totp = if l.booleen()? {
+                Some(Totp { sel: l.fixe()?, ecart: l.fixe().map(i32::from_le_bytes)?, dernier: l.u64()? })
+            } else {
+                None
+            };
             let table = if l.booleen()? {
                 let n = l.nombre(TABLE_MAX)?;
                 Some(l.octets(n)?.to_vec())
             } else {
                 None
             };
-            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, coffre, table });
+            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, exigee, coffre, totp, table });
         }
         for _ in 0..l.nombre(GROUPES_MAX)? {
             let (id, nom) = (l.fixe()?, l.nom()?);
@@ -340,9 +436,10 @@ impl Etat {
                 && c.empreinte.is_some() == vivant
                 && c.empreinte.as_ref().is_none_or(|e| e.cout.admis())
                 && c.coffre.as_ref().is_none_or(|k| vivant && k.coherent())
+                && c.totp.as_ref().is_none_or(|t| t.coherent() && c.coffre.as_ref().is_some_and(|k| !k.renforce()))
                 && c.duree <= DUREE_MAX
                 && (!c.chiffre || c.coffre.is_some())
-                && (!c.provisoire || vivant)
+                && (!c.provisoire && c.exigee.is_none() || vivant)
                 && c.table.as_ref().is_none_or(|t| vivant && t.len() <= TABLE_MAX)
                 && (vivant && self.groupe(c.groupe).is_some() || !vivant && c.groupe == [0; 16] && !c.administrateur)
         });
@@ -355,7 +452,7 @@ impl Etat {
                         && self.compte(*m).is_some_and(|c| c.statut != Statut::Supprime && c.groupe != g.id)
                 })
         });
-        self.domaine != [0; 16] && self.administrateurs() != 0 && comptes && groupes && self.tables() <= TABLES_MAX
+        self.domaine != [0; 16] && self.administrateurs() != 0 && comptes && groupes && self.tables() <= TABLES_MAX && self.cles() <= CLES_TOTAL
     }
 }
 impl Lecture<'_> {
@@ -365,5 +462,43 @@ impl Lecture<'_> {
             1 => Ok(true),
             _ => Err(Refus::Illisible),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{EMPLACEMENT, coffre::PAIRES};
+
+    /// Le pire registre permis tient dans son emplacement : aucune limite n'est mensongère.
+    #[test]
+    fn maxima_ensemble() {
+        let id = |n: usize| u128::to_le_bytes(n as u128 + 1);
+        let enveloppe = |sceau| Enveloppe { sceau, nonce: [1; 24], marque: [2; 16], cle: [3; 32] };
+        let (cout, nom) = (Cout::ORDINAIRE, |n: usize| alloc::format!("{:a<30}{n:02}", "a"));
+        // Point de base de P-256 : une clé publique valide.
+        let g = p256::AffinePoint::GENERATOR;
+        let publique = <[u8; 64]>::try_from(&p256::elliptic_curve::sec1::ToEncodedPoint::to_encoded_point(&g, false).as_bytes()[1..]).unwrap();
+        let mut s = Etat { domaine: id(999), premier: u64::MAX, ..Etat::default() };
+        for n in 0..UTILISATEURS_MAX {
+            let mut enveloppes = alloc::vec![enveloppe(Sceau::Mot { cout, sel: [1; 16] }), enveloppe(Sceau::Code)];
+            enveloppes.extend((0..PAIRES.len()).map(|n| enveloppe(Sceau::Paire(n as u8))));
+            let cles = (0..if n < CLES_TOTAL / CLES_MAX { CLES_MAX } else { 0 }).map(|c| CleGardee {
+                nom: nom(c), inscrite: Inscrite { carte: false, identifiant: alloc::vec![c as u8; IDENTIFIANT_MAX], publique, compteur: 1 }, enveloppe: enveloppe(Sceau::Cle),
+            }).collect();
+            s.comptes.push(Compte {
+                id: id(n), nom: nom(n), statut: Statut::Actif, administrateur: true, groupe: id(100 + n), epoque: 1,
+                empreinte: Some(Empreinte { cout, sel: [1; 16], valeur: [0; 32] }), provisoire: false, chiffre: true, duree: DUREE_MAX, exigee: Some(Methode::Yubikey),
+                coffre: Some(Coffre { enveloppes, cles }), totp: None, table: Some(alloc::vec![b'a'; TABLES_MAX / UTILISATEURS_MAX]),
+            });
+            s.groupes.push(Groupe { id: id(100 + n), nom: nom(n), membres: (0..UTILISATEURS_MAX).filter(|m| *m != n).map(id).collect() });
+        }
+        for _ in 0..EVENEMENTS_MAX {
+            s.noter(Evenement { heure: 1, action: Action::Ouvrir, auteur: id(0), cible: id(0), nombre: 1 });
+        }
+        assert!(s.coherent());
+        let v = s.ecrire();
+        assert!(v.len() + 52 <= EMPLACEMENT, "{} octets", v.len());
+        assert!(Etat::relire(&v).unwrap() == s);
     }
 }

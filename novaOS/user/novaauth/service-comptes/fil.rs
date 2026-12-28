@@ -40,6 +40,21 @@ pub const ACCORDER: u32 = 13;
 /// `detail` = 0, publie la préparation pour l'ouverture `adresse`, à la place de l'ancienne.
 pub const PLANIFIER: u32 = 14;
 pub const PLANIFIE_TETE: usize = 8;
+/// Attend une clé de sécurité branchée, sous une question de `detail` octets. Tampon : un
+/// numéro de branchement à écarter ou zéro, puis la question. Rend le numéro de la clé. Avec
+/// `VISIBLE`, Entrée vaut réponse et rend zéro. `CANCELLED` : abandon.
+pub const CLE_ATTENDRE: u32 = 15;
+/// Porte une commande CTAP2 à la clé de sécurité. `detail` = longueur de la question | celle de
+/// la commande << 8. Tampon de `CLE_OCTETS` : branchement, question, commande ; la réponse la
+/// remplace, et sa longueur est rendue. `REFUSED` : clé partie ou muette.
+pub const CLE_ECHANGER: u32 = 16;
+pub const CLE_OCTETS: usize = 4096;
+/// Retirer la clé du branchement `adresse` verrouille l'écran. Zéro : plus aucune.
+pub const CLE_TENIR: u32 = 17;
+/// Montre à l'écran le QR code d'une adresse de `detail` octets, que seul le noyau dessine.
+/// Zéro : l'efface. Le noyau l'efface aussi quand l'écran se masque ou que la session finit.
+pub const QR: u32 = 18;
+pub const QR_MAX: usize = 256;
 pub const VISIBLE: u32 = 1 << 16;
 
 // --- Service de fichiers, avec sa propre clé de portail ---------------------------

@@ -24,7 +24,8 @@ mod tty;
 
 use alloc::{format, string::String, vec, vec::Vec};
 use novaos_comptes::{
-    Code, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Refus, Registre, Resultat, Sources, Statut, Support, TABLE_MAX, nom_valide,
+    Attente, Canal, Carte, CleNeuve, Code, CodeJuste, Cout, EMPLACEMENT, Etape, Id, Identite, Jeton, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN, Methode, Panne, Refus, Registre, Renouvellement, Resultat, Seconde, Sources, Statut,
+    Support, TABLE_MAX, Touche, nom_valide,
 };
 use runtime as rt;
 use tty::accounts as w;
@@ -41,6 +42,9 @@ const ESSAIS: usize = 3;
 
 /// Questions d'une connexion, essais compris, avant de la refermer.
 const ETAPES: usize = 16;
+/// Une clé muette laissée en place ne retient pas l'écran des minutes entières.
+const ESSAIS_CLE: usize = 5;
+const SECOND_CODE: &str = "L'heure du PC est à vérifier. Quand le code change, donne le nouveau :";
 
 type Secret = Zeroizing<Vec<u8>>;
 
@@ -79,6 +83,17 @@ impl Noyau {
             Err(_) => rt::exit(S_NOYAU),
         }
     }
+    /// Branchement d'une clé de sécurité autre que `sauf`. Zéro si Entrée est permise et
+    /// donnée, `None` si l'attente est abandonnée.
+    fn attendre_cle(self, question: &str, sauf: u64, entree: bool) -> Option<u64> {
+        let mut b = Vec::from(sauf.to_le_bytes());
+        b.extend(question.as_bytes());
+        match self.essayer(fil::CLE_ATTENDRE, question.len() as u32 | if entree { fil::VISIBLE } else { 0 }, b.as_ptr() as u64) {
+            Ok(n) => Some(n),
+            Err(rt::CANCELLED) => None,
+            Err(_) => rt::exit(S_NOYAU),
+        }
+    }
     fn nommer(self, identite: &[u8]) {
         // Refusé pendant un verrou : le noyau garde alors le compte à prouver.
         let _ = self.essayer(fil::SESSION, identite.len() as u32, identite.as_ptr() as u64);
@@ -102,6 +117,89 @@ impl Support for Cle {
         self.hw.essayer(fil::PUBLIER, emplacement as u32, 0).map_err(|_| Refus::Incertain)?;
         self.image[emplacement * EMPLACEMENT..][..EMPLACEMENT].copy_from_slice(octets);
         Ok(())
+    }
+}
+
+/// Clé de sécurité d'un branchement, et ce que l'écran dit pendant qu'elle travaille.
+struct Lecteur {
+    hw: Noyau,
+    branchement: u64,
+    question: &'static str,
+}
+impl Canal for Lecteur {
+    fn echanger(&mut self, commande: &[u8]) -> Result<Vec<u8>, Panne> {
+        let n = self.question.len();
+        let mut b = Zeroizing::new(vec![0u8; fil::CLE_OCTETS]);
+        let fin = 8 + n + commande.len();
+        b[..8].copy_from_slice(&self.branchement.to_le_bytes());
+        b[8..8 + n].copy_from_slice(self.question.as_bytes());
+        // Une commande tient dans le message le plus court que toute clé accepte.
+        b.get_mut(8 + n..fin).ok_or(Panne::Inadaptee)?.copy_from_slice(commande);
+        match self.hw.essayer(fil::CLE_ECHANGER, (n | commande.len() << 8) as u32, b.as_mut_ptr() as u64) {
+            Ok(n) => Ok(b[..n as usize].to_vec()),
+            Err(rt::CANCELLED) => Err(Panne::Annulee),
+            Err(rt::REFUSED) => Err(Panne::Partie),
+            Err(_) => rt::exit(S_NOYAU),
+        }
+    }
+}
+
+/// Ouvre la carte à puce d'une clé et lui donne son code PIN, demandé ici. `neuve` : le code
+/// d'usine est à remplacer avant de l'inscrire.
+fn carte(lecteur: &mut Lecteur, neuve: bool) -> Result<Carte<'_, Lecteur>, Panne> {
+    let hw = lecteur.hw;
+    lecteur.question = "Lecture de la carte à puce…";
+    let mut c = Carte::ouvrir(lecteur)?;
+    let mut avant = String::new();
+    for _ in 0..ESSAIS_CLE {
+        let issue = if neuve && c.code_d_usine() {
+            let pin = hw.saisir(&format!("{avant}Code PIN d'usine : choisis le tien, 6 à 8 chiffres :")).ok_or(Panne::Annulee)?;
+            if *hw.saisir("Encore une fois :").ok_or(Panne::Annulee)? != *pin {
+                avant = "Les deux codes diffèrent. ".into();
+                continue;
+            }
+            avant = "Code refusé. ".into();
+            c.remplacer_code_d_usine(&pin)
+        } else {
+            if c.essais() == Some(1) {
+                avant = "Dernier essai avant blocage ! ".into();
+            }
+            let pin = hw.saisir(&format!("{avant}Code PIN de ta clé :")).ok_or(Panne::Annulee)?;
+            avant = "Code PIN faux. ".into();
+            c.donner_code(&pin)
+        };
+        match issue {
+            Ok(()) => {
+                c.canal().question = "Touche ta clé si elle clignote. Échap : abandonner.";
+                return Ok(c);
+            }
+            Err(Panne::CodeFaux(Some(n))) if !c.code_d_usine() => avant = format!("Code PIN faux, encore {n} essais. "),
+            Err(Panne::CodeFaux(_)) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    Err(Panne::CodeFaux(c.essais()))
+}
+
+/// Seconde preuve recueillie, à rendre au registre.
+enum Preuve {
+    Aucune,
+    /// Et le branchement de la clé touchée.
+    Cle(Touche, u64),
+    Totp(CodeJuste),
+    Code(Secret),
+}
+impl Preuve {
+    fn seconde(&self) -> Seconde<'_> {
+        match self {
+            Self::Aucune => Seconde::Aucune,
+            Self::Cle(t, _) => Seconde::Cle(t),
+            Self::Totp(c) => Seconde::Totp(c),
+            Self::Code(c) => Seconde::Code(c),
+        }
+    }
+    fn branchement(&self) -> u64 {
+        if let Self::Cle(_, n) = self { *n } else { 0 }
     }
 }
 
@@ -141,6 +239,28 @@ impl From<Refus> for Non {
             Refus::NonPrepare | Refus::Illisible => w::UNREADABLE,
             Refus::Incertain => w::UNCERTAIN,
             Refus::SansTable => w::NO_TABLE,
+            Refus::SansCle => w::NO_SECURITY_KEY,
+            Refus::Exigee => w::REQUIRED,
+            Refus::SansTotp => w::NO_TOTP,
+            // Redemandé sur place ; ici, l'utilisateur a épuisé ses essais.
+            Refus::DejaServi | Refus::HeureChangee => w::FAILED,
+            Refus::SansHeure => w::NO_CLOCK,
+        }, 0)
+    }
+}
+impl From<Panne> for Non {
+    fn from(p: Panne) -> Self {
+        Self(match p {
+            Panne::Annulee => w::CANCELLED,
+            Panne::Partie => w::KEY_GONE,
+            Panne::Inadaptee => w::KEY_UNSUITABLE,
+            Panne::CodePin => w::KEY_PIN,
+            Panne::CodeFaux(_) => w::PIN_FALSE,
+            Panne::CodeBloque => w::PIN_BLOCKED,
+            Panne::Administree => w::CARD_MANAGED,
+            Panne::DejaInscrite => w::KEY_KNOWN,
+            Panne::Inconnue => w::KEY_UNKNOWN,
+            Panne::Fausse => w::KEY_FALSE,
         }, 0)
     }
 }
@@ -157,6 +277,8 @@ struct Service {
     registre: Option<Registre<Cle>>,
     illisible: bool,
     jeton: Option<Jeton>,
+    /// Branchement de la clé de sécurité dont le retrait verrouille l'écran, ou zéro.
+    tenue: u64,
     /// Dernier planning donné au noyau, et l'ouverture de la clé d'où il vient.
     planning: (u64, Vec<Vec<u8>>),
     /// Table en cours de lecture ou d'écriture, morceau par morceau.
@@ -278,6 +400,191 @@ impl Service {
         Ok(RIEN)
     }
 
+    fn tenir(&mut self, branchement: u64) {
+        self.tenue = branchement;
+        self.hw.appel(fil::CLE_TENIR, 0, branchement);
+    }
+    /// La session dépend maintenant de la clé qui vient de l'ouvrir. Sans clé, rien ne change.
+    fn tenir_touchee(&mut self, p: &Preuve) {
+        if let Preuve::Cle(_, n) = p {
+            self.tenir(*n);
+        }
+    }
+    /// Fait toucher une clé du compte s'il en a. `secours` : Entrée permet le code à la place.
+    fn seconde(&mut self, a: &Attente, secours: bool) -> Result<Preuve, Non> {
+        if a.exige_code() {
+            return self.code_du_telephone(a, secours);
+        }
+        if !a.exige_cle() {
+            return Ok(Preuve::Aucune);
+        }
+        let hw = self.hw;
+        let (mut sauf, mut panne) = (0, None);
+        for _ in 0..ESSAIS_CLE {
+            let avant = match panne {
+                None => "",
+                Some(Panne::Inconnue) => "Clé non inscrite pour ce compte. ",
+                Some(Panne::Partie) => "Clé retirée ou pas touchée. ",
+                Some(Panne::CodeBloque) => "Code PIN bloqué. ",
+                Some(_) => "Réponse de la clé refusée. ",
+            };
+            let quoi = if sauf == 0 { "Branche ou rebranche ta clé de sécurité" } else { "Retire-la, puis branche la tienne" };
+            let suite = if secours { ", ou Entrée si tu l'as perdue (code de secours) :" } else { " :" };
+            let n = hw.attendre_cle(&format!("{avant}{quoi}{suite}"), sauf, secours).ok_or(Non(w::CANCELLED, 0))?;
+            if n == 0 {
+                return hw.saisir("Code de secours :").map(Preuve::Code).ok_or(Non(w::CANCELLED, 0));
+            }
+            let mut lecteur = Lecteur { hw, branchement: n, question: "Touche ta clé de sécurité quand elle clignote. Échap : abandonner." };
+            let issue = if a.exige_carte() { carte(&mut lecteur, false).and_then(|mut c| a.prouver_carte(&mut c, &mut self.src)) } else { a.prouver(&mut lecteur, &mut self.src) };
+            match issue {
+                Ok(t) => return Ok(Preuve::Cle(t, n)),
+                Err(Panne::Annulee) => return non(w::CANCELLED),
+                Err(p) => {
+                    // Pas touchée à temps, la même peut resservir. Refusée, il en faut une autre.
+                    sauf = if p == Panne::Partie { 0 } else { n };
+                    panne = Some(p);
+                }
+            }
+        }
+        Err(panne.map_or(Non(w::CANCELLED, 0), Non::from))
+    }
+    /// Code à 6 chiffres. S'il est juste mais loin de l'heure du PC, le suivant est demandé.
+    fn code_du_telephone(&mut self, a: &Attente, secours: bool) -> Result<Preuve, Non> {
+        let hw = self.hw;
+        let suite = if secours { ", ou Entrée si tu ne l'as plus (code de secours) :" } else { " :" };
+        let mut avant = "";
+        for _ in 0..ESSAIS_CLE {
+            let saisie = hw.demander(&format!("{avant}Code à 6 chiffres de ton application{suite}")).ok_or(Non(w::CANCELLED, 0))?;
+            if saisie.is_empty() {
+                if secours {
+                    return hw.saisir("Code de secours :").map(Preuve::Code).ok_or(Non(w::CANCELLED, 0));
+                }
+                continue;
+            }
+            let (r, src) = (self.registre.as_mut().unwrap(), &mut self.src);
+            let mut issue = r.verifier_totp(a, &saisie, None, src);
+            if matches!(issue, Err(Refus::HeureChangee)) {
+                let suivant = hw.demander(SECOND_CODE).ok_or(Non(w::CANCELLED, 0))?;
+                issue = r.verifier_totp(a, &saisie, Some(&suivant), src);
+            }
+            avant = match issue {
+                Ok(c) => return Ok(Preuve::Totp(c)),
+                Err(Refus::DejaServi) => "Code déjà servi, attends le suivant. ",
+                Err(Refus::Echec) => "Code refusé. ",
+                Err(e) => return Err(e.into()),
+            };
+        }
+        non(w::FAILED)
+    }
+    /// Montre un secret neuf à une application, puis attend un de ses codes.
+    fn inscrire_totp(&mut self, j: &Jeton, a: &Attente, r: &Renouvellement) -> Result<(), Non> {
+        let hw = self.hw;
+        let registre = self.registre.as_ref().unwrap();
+        let g = registre.graine(j, r, &mut self.src)?;
+        let maintenant = registre.etape(j)? == Etape::Prete;
+        let adresse = g.adresse(&registre.nom(j)?);
+        let secret = Zeroizing::new(format!("Scanne ce QR code, ou tape {}  Code affiché :", &**g.texte()));
+        let mut avant = if maintenant { "" } else { "Exigé par un administrateur. " };
+        hw.appel(fil::QR, adresse.len() as u32, adresse.as_ptr() as u64);
+        let issue = (|| {
+            for _ in 0..ESSAIS_CLE {
+                let question = Zeroizing::new(format!("{avant}{}", &**secret));
+                avant = "Code refusé. ";
+                let un = hw.demander(&question).ok_or(Non(w::CANCELLED, 0))?;
+                let mut issue = g.eprouver(&un, None, &mut self.src);
+                if matches!(issue, Err(Refus::HeureChangee)) {
+                    let deux = hw.demander(SECOND_CODE).ok_or(Non(w::CANCELLED, 0))?;
+                    issue = g.eprouver(&un, Some(&deux), &mut self.src);
+                }
+                let accord = match issue {
+                    Err(Refus::Echec) => continue,
+                    issue => issue?,
+                };
+                let code = if maintenant && (a.exige_cle() || r.code_use()) { Some(self.code()?) } else { None };
+                return Ok(self.registre.as_mut().unwrap().poser_totp(j, a, r, &accord, code.as_ref(), &mut self.src)?);
+            }
+            non(w::FAILED)
+        })();
+        hw.appel(fil::QR, 0, 0);
+        issue
+    }
+    /// Toutes les preuves du compte, redemandées avant d'en changer une.
+    fn confirmer(&mut self, j: &Jeton, quoi: &str) -> Result<(Attente, Renouvellement, u64), Non> {
+        let moi = self.registre.as_ref().unwrap().qui(j)?.nom;
+        let mot = self.hw.saisir(&format!("{quoi}. Mot de passe de {moi} :")).ok_or(Non(w::CANCELLED, 0))?;
+        let a = self.registre.as_mut().unwrap().confirmer(j, &mot, &mut self.src)?;
+        let p = self.seconde(&a, true)?;
+        let r = self.registre.as_mut().unwrap().renouveler(j, &a, p.seconde(), &mut self.src)?;
+        Ok((a, r, p.branchement()))
+    }
+    /// Inscrit une clé, après en avoir prouvé une autre s'il y en a déjà. Les deux se
+    /// branchent l'une après l'autre : pendant ce temps, un retrait ne verrouille pas.
+    fn ajouter_cle(&mut self, j: &Jeton, nom: &str, carte: bool) -> Result<(), Non> {
+        self.registre.as_ref().unwrap().ajout_possible(j, nom, carte)?;
+        let (a, r, mut touchee) = self.confirmer(j, if carte { "Nouvelle carte PIV" } else { "Nouvelle clé de sécurité" })?;
+        if a.exige_carte() != carte {
+            // La même clé peut servir à l'autre méthode.
+            touchee = 0;
+        }
+        let avant = self.tenue;
+        self.tenir(0);
+        let issue = self.inscrire(j, nom, carte, &a, &r, touchee);
+        // Abandonnée après un retrait, elle verrouille maintenant.
+        self.tenir(*issue.as_ref().unwrap_or(&avant));
+        issue.map(|_| ())
+    }
+    #[allow(clippy::too_many_arguments)]
+    fn inscrire(&mut self, j: &Jeton, nom: &str, en_carte: bool, a: &Attente, r: &Renouvellement, mut sauf: u64) -> Result<u64, Non> {
+        let hw = self.hw;
+        let compte = self.registre.as_ref().unwrap().nom(j)?;
+        let mut avant = match self.registre.as_ref().unwrap().etape(j)? {
+            Etape::InscrireMethode(_) if en_carte => "Un administrateur exige une carte PIV. ",
+            Etape::InscrireMethode(_) => "Un administrateur exige une clé de sécurité. ",
+            _ if sauf == 0 => "",
+            _ => "C'est bien toi. ",
+        };
+        for _ in 0..ESSAIS_CLE {
+            let quoi = if sauf == 0 { "Branche la clé à inscrire :" } else { "Retire cette clé, puis branche celle à inscrire :" };
+            let n = hw.attendre_cle(&format!("{avant}{quoi}"), sauf, false).ok_or(Non(w::CANCELLED, 0))?;
+            let mut lecteur = Lecteur { hw, branchement: n, question: "Touche la clé à inscrire quand elle clignote (1 sur 2)." };
+            let encore = |l: &mut Lecteur| l.question = "Touche-la encore une fois quand elle clignote (2 sur 2).";
+            let issue: Result<CleNeuve, Panne> = if en_carte {
+                carte(&mut lecteur, true).and_then(|mut c| a.inscrire_carte(&mut c, &mut self.src))
+            } else {
+                a.inscrire(&mut lecteur, &compte, encore, &mut self.src)
+            };
+            match issue {
+                Ok(neuve) => {
+                    // Une connexion en montre un à la fin.
+                    let maintenant = self.registre.as_ref().unwrap().etape(j)? == Etape::Prete;
+                    let code = if maintenant && (!a.exige_cle() || r.code_use()) { Some(self.code()?) } else { None };
+                    self.registre.as_mut().unwrap().ajouter_cle(j, a, r, nom, neuve, code.as_ref(), &mut self.src)?;
+                    return Ok(n);
+                }
+                Err(Panne::DejaInscrite) => (sauf, avant) = (n, "Clé déjà inscrite. "),
+                Err(Panne::Partie) => (sauf, avant) = (0, "Clé retirée ou pas touchée. "),
+                Err(Panne::Inadaptee) if en_carte => return non(w::CARD_UNSUITABLE),
+                Err(p) => return Err(p.into()),
+            }
+        }
+        non(w::KEY_GONE)
+    }
+    fn retirer_cle(&mut self, j: &Jeton, nom: &str, carte: bool) -> Result<(), Non> {
+        let r = self.registre.as_ref().unwrap();
+        match r.retrait_possible(j, nom, carte) {
+            Err(Refus::Absent) => return non(w::NO_SECURITY_KEY),
+            r => r?,
+        }
+        let derniere = r.cles(j, carte)?.len() == 1;
+        let (a, r, _) = self.confirmer(j, &format!("Retirer la {} {nom}", if carte { "carte" } else { "clé" }))?;
+        let code = if derniere || r.code_use() { Some(self.code()?) } else { None };
+        self.registre.as_mut().unwrap().retirer_cle(j, &a, &r, nom, code.as_ref(), &mut self.src)?;
+        if derniere {
+            self.tenir(0);
+        }
+        Ok(())
+    }
+
     /// Mène la connexion à son terme : mot de passe personnel, coffre, code de secours,
     /// puis clés remises au noyau. Abandonnée, elle est refermée.
     fn entrer(&mut self, j: Jeton) -> Result<(), Non> {
@@ -297,7 +604,7 @@ impl Service {
     }
     fn preparer(&mut self, mut j: Jeton) -> Result<Jeton, Non> {
         let hw = self.hw;
-        let mut avant = "";
+        let (mut avant, mut inscrite) = ("", 0);
         for _ in 0..ETAPES {
             // Tenu à jour pour qu'un abandon ferme la bonne session.
             self.jeton = Some(j);
@@ -321,8 +628,30 @@ impl Service {
                         }
                         self.coffre(&j, true)?
                     } else {
-                        self.registre.as_mut().unwrap().rouvrir_coffre(&j, &mot, &mut self.src)
+                        match self.registre.as_mut().unwrap().rouvrir_coffre(&j, &mot, &mut self.src) {
+                            Ok(false) => {
+                                avant = "Bien, mais il faut les deux. ";
+                                continue;
+                            }
+                            r => r.map(|_| ()),
+                        }
                     }
+                }
+                Etape::InscrireMethode(Methode::Yubikey) => {
+                    let (a, r) = self.registre.as_ref().unwrap().inscription_exigee(&j)?;
+                    inscrite = self.inscrire(&j, Methode::Yubikey.nom(), false, &a, &r, 0)?;
+                    Ok(())
+                }
+                Etape::InscrireMethode(Methode::Piv) => {
+                    let (a, r) = self.registre.as_ref().unwrap().inscription_exigee(&j)?;
+                    inscrite = self.inscrire(&j, Methode::Piv.nom(), true, &a, &r, 0)?;
+                    Ok(())
+                }
+                Etape::InscrireMethode(Methode::Totp) => {
+                    let (a, r) = self.registre.as_ref().unwrap().inscription_exigee(&j)?;
+                    self.inscrire_totp(&j, &a, &r)?;
+                    self.tenir(0);
+                    Ok(())
                 }
                 Etape::PoserCode => {
                     let code = self.code()?;
@@ -337,7 +666,11 @@ impl Service {
                     b[48..52].copy_from_slice(&cles.coffre);
                     b[52] = chiffre.into();
                     // Refusé derrière un écran masqué par un autre compte.
-                    return hw.essayer(fil::CLES, fil::CLES_OCTETS as u32, b.as_ptr() as u64).map(|_| j).map_err(|_| Non(w::FORBIDDEN, 0));
+                    hw.essayer(fil::CLES, fil::CLES_OCTETS as u32, b.as_ptr() as u64).map_err(|_| Non(w::FORBIDDEN, 0))?;
+                    if inscrite != 0 {
+                        self.tenir(inscrite);
+                    }
+                    return Ok(j);
                 }
             };
             avant = match r {
@@ -362,8 +695,9 @@ impl Service {
             break;
         }
         let chiffre = chiffre.ok_or(Non(w::CANCELLED, 0))?;
-        let code = self.code()?;
-        Ok(self.registre.as_mut().unwrap().creer_coffre(j, chiffre, abandonner, &code, &mut self.src))
+        // Une méthode à inscrire remplacerait ce code aussitôt : un seul sera montré.
+        let code = if self.registre.as_ref().unwrap().inscription_due(j)? { None } else { Some(self.code()?) };
+        Ok(self.registre.as_mut().unwrap().creer_coffre(j, chiffre, abandonner, code.as_ref(), &mut self.src))
     }
     /// Montre un code neuf jusqu'à ce que sa fin soit recopiée : il ne reviendra plus.
     fn code(&mut self) -> Result<Code, Non> {
@@ -448,7 +782,7 @@ impl Service {
         if matches!(op, w::TABLE_READ | w::TABLE_WRITE | w::TABLE_DELETE) {
             return self.tables(demande);
         }
-        let mut champs = [""; 2];
+        let mut champs = [""; 3];
         let mut n = 0;
         while let Some((&l, suite)) = reste.split_first() {
             let (champ, suite) = suite.split_at_checked(l.into()).ok_or(Non(w::INVALID, 0))?;
@@ -456,22 +790,26 @@ impl Service {
             (n, reste) = (n + 1, suite);
         }
         let attendus = match op {
-            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY => 0..=0,
+            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY | w::KEYS | w::TOTP | w::TOTP_ADD | w::TOTP_REMOVE | w::CARDS => 0..=0,
             w::PASSWORD | w::DURATION => 0..=1,
-            w::ADD => 1..=2,
-            w::JOIN | w::LEAVE => 2..=2,
+            w::ADD => 1..=3,
+            w::JOIN | w::LEAVE | w::REQUIRE => 2..=2,
             _ => 1..=1,
         };
         if !attendus.contains(&n) {
             return non(w::INVALID);
         }
-        let [nom, second] = champs;
+        let [nom, second, troisieme] = champs;
+        let methode = |nom: &str| match nom {
+            "" => Ok(None),
+            n => Methode::nommee(n).map(Some).ok_or(Non(w::INVALID, 0)),
+        };
         let presente = self.presente();
         if self.registre.is_none() {
             return non(if self.illisible && presente { w::UNREADABLE } else { w::NO_KEY });
         }
         // Voir qui l'on est, verrouiller et partir restent possibles sans la clé.
-        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE) {
+        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE | w::KEYS | w::TOTP | w::CARDS) {
             return non(w::NO_KEY);
         }
         let (hw, src) = (self.hw, &mut self.src);
@@ -483,9 +821,10 @@ impl Service {
             if !nom_valide(nom) {
                 return non(w::INVALID);
             }
+            let exigee = methode(troisieme)?;
             let mot = self.nouveau(&format!("Premier compte, administrateur. Mot de passe de {nom}"))?;
             let r = self.registre.as_mut().unwrap();
-            let j = r.premier_compte(nom, &mot, &mut self.src)?;
+            let j = r.premier_compte(nom, &mot, exigee, &mut self.src)?;
             self.entrer(j)?;
             return Ok(RIEN);
         }
@@ -498,7 +837,11 @@ impl Service {
                 return non(w::INVALID);
             }
             let mot = hw.saisir(&format!("Mot de passe de {nom} :")).ok_or(Non(w::CANCELLED, 0))?;
-            let j = r.connecter(nom, &mot, src)?;
+            let a = r.connecter(nom, &mot, src)?;
+            let p = self.seconde(&a, true)?;
+            let j = self.registre.as_mut().unwrap().entrer(&a, p.seconde(), &mut self.src)?;
+            // Avant la suite : une méthode inscrite pendant la connexion change de clé, ou n'en a plus.
+            self.tenir_touchee(&p);
             self.entrer(j)?;
             return Ok(RIEN);
         }
@@ -519,9 +862,10 @@ impl Service {
             }
             w::ADD => {
                 r.creation_possible(&j, nom)?;
+                let exigee = methode(troisieme)?;
                 let mot = self.nouveau(&format!("Mot de passe provisoire de {nom}"))?;
                 let r = self.registre.as_mut().unwrap();
-                r.creer(&j, nom, &mot, second == "1", &mut self.src)?;
+                r.creer(&j, nom, &mot, second == "1", exigee, &mut self.src)?;
             }
             w::DELETE => r.supprimer(&j, nom, src)?,
             w::SUSPEND => r.suspendre(&j, nom, true, src)?,
@@ -545,12 +889,44 @@ impl Service {
             }
             w::AUTHORIZE => self.autoriser(&j)?,
             w::RECOVERY => {
-                let moi = r.qui(&j)?.nom;
-                let mot = hw.saisir(&format!("Nouveau code de secours. Mot de passe de {moi} :")).ok_or(Non(w::CANCELLED, 0))?;
-                let preuve = r.renouveler_code(&j, &mot, src)?;
+                let (_, preuve, _) = self.confirmer(&j, "Nouveau code de secours")?;
                 let code = self.code()?;
                 self.registre.as_mut().unwrap().remplacer_code(&j, preuve, &code, &mut self.src)?;
             }
+            w::KEYS | w::CARDS => {
+                let cles = r.cles(&j, op == w::CARDS)?;
+                return Ok((cles.len() as u32, cles.iter().flat_map(|n| [n.as_bytes(), b"\n"]).flatten().copied().collect()));
+            }
+            w::TOTP => return Ok((r.totp(&j)?.into(), Vec::new())),
+            w::TOTP_ADD => {
+                let (a, preuve, _) = self.confirmer(&j, "Codes à 6 chiffres")?;
+                self.inscrire_totp(&j, &a, &preuve)?;
+                // Les clés de sécurité de ce compte ne valent plus rien.
+                self.tenir(0);
+            }
+            w::TOTP_REMOVE => {
+                r.retrait_totp_possible(&j)?;
+                let (_, preuve, _) = self.confirmer(&j, "Ne plus demander de code à 6 chiffres")?;
+                let code = if preuve.code_use() { Some(self.code()?) } else { None };
+                self.registre.as_mut().unwrap().retirer_totp(&j, &preuve, code.as_ref(), &mut self.src)?;
+            }
+            w::KEY_ADD | w::CARD_ADD => self.ajouter_cle(&j, nom, op == w::CARD_ADD)?,
+            w::KEY_REMOVE | w::CARD_REMOVE => self.retirer_cle(&j, nom, op == w::CARD_REMOVE)?,
+            w::KEY_FREE => {
+                r.etat(&j)?;
+                r.consulter(&j, nom)?;
+                let (_, preuve, _) = self.confirmer(&j, &format!("Retirer les clés et les codes de {nom}"))?;
+                self.registre.as_mut().unwrap().liberer_cles(&j, &preuve, nom, &mut self.src)?;
+            }
+            w::REQUIRE => match methode(second)? {
+                Some(m) => r.exiger(&j, nom, m, src)?,
+                None => {
+                    r.etat(&j)?;
+                    r.consulter(&j, nom)?;
+                    let (_, preuve, _) = self.confirmer(&j, &format!("Ne plus rien exiger de {nom}"))?;
+                    self.registre.as_mut().unwrap().lever_exigence(&j, &preuve, nom, &mut self.src)?;
+                }
+            },
             w::DURATION if n == 0 => return Ok((r.duree(&j)?.into(), Vec::new())),
             w::DURATION => {
                 let minutes = nom.parse().ok().filter(|m| *m <= w::DURATION_MAX).ok_or(Non(w::INVALID, 0))?;
@@ -571,7 +947,8 @@ impl Service {
         Ok(RIEN)
     }
 
-    /// Écran masqué : n'en sort qu'avec le mot de passe du compte `nom`.
+    /// Écran masqué : n'en sort qu'avec le mot de passe du compte `nom`, et sa seconde
+    /// preuve s'il en a une. Elle n'est demandée qu'après un mot de passe juste.
     fn verrou(&mut self, nom: &str) {
         let hw = self.hw;
         let presente = self.presente();
@@ -584,24 +961,44 @@ impl Service {
         let mut avant = String::new();
         loop {
             let Some(mot) = hw.saisir(&format!("{avant}Mot de passe de {nom} :")) else { continue };
-            let presente = self.presente();
             let Some(r) = self.registre.as_mut() else {
                 // Service relancé sans la clé : il n'y a plus rien pour vérifier.
                 avant = "Comptes indisponibles. ".into();
                 self.relire();
                 continue;
             };
-            let preuve = match jeton.filter(|_| r.sur()) {
-                Some(j) => r.deverrouiller(&j, &mot, presente, &mut self.src),
+            let jeton = jeton.filter(|_| r.sur());
+            let attente = match jeton {
+                Some(j) => r.reprendre(&j, &mot, &mut self.src),
                 // Session perdue entre-temps : le même compte doit se reconnecter.
-                None => match r.connecter(nom, &mot, &mut self.src) {
-                    Ok(j) if self.entrer(j).is_ok() => Ok(()),
-                    Ok(_) => {
-                        avant = "Connexion non terminée. ".into();
+                None => r.connecter(nom, &mot, &mut self.src),
+            };
+            let preuve = match attente {
+                Err(e) => Err(e),
+                Ok(a) => {
+                    let Ok(p) = self.seconde(&a, false) else {
+                        avant = "Seconde preuve non donnée. ".into();
                         continue;
+                    };
+                    let presente = self.presente();
+                    let r = self.registre.as_mut().unwrap();
+                    let issue = match jeton {
+                        Some(j) => r.deverrouiller(&j, &a, p.seconde(), presente, &mut self.src),
+                        None => match r.entrer(&a, p.seconde(), &mut self.src) {
+                            Ok(j) if self.entrer(j).is_ok() => Ok(()),
+                            Ok(_) => {
+                                avant = "Connexion non terminée. ".into();
+                                continue;
+                            }
+                            Err(e) => Err(e),
+                        },
+                    };
+                    if issue.is_ok() {
+                        // Avant de rendre l'écran : retirée depuis, elle le masque de nouveau.
+                        self.tenir_touchee(&p);
                     }
-                    Err(e) => Err(e),
-                },
+                    issue
+                }
             };
             avant = match preuve {
                 Ok(()) => {
@@ -653,18 +1050,18 @@ fn lister(r: &Registre<Cle>, j: &Jeton, op: u8, debut: usize) -> Reponse {
     if op == w::LIST {
         for c in e.comptes.iter().filter(|c| c.statut != Statut::Supprime) {
             let groupes: Vec<_> = e.groupes_de(c.id).map(|g| g.nom.as_str()).collect();
-            lignes.push((c.nom.as_str(), u8::from(c.administrateur), u8::from(c.statut == Statut::Suspendu), groupes));
+            lignes.push((c.nom.as_str(), u8::from(c.administrateur), u8::from(c.statut == Statut::Suspendu), groupes, c.exigee.map_or("", Methode::nom)));
         }
     }
     let total = if op == w::LIST { lignes.len() } else { e.evenements.len() };
     let mut sortie = String::new();
     for n in debut..total {
         let ligne = if op == w::LIST {
-            let (nom, administrateur, suspendu, groupes) = &lignes[n];
+            let (nom, administrateur, suspendu, groupes, exigee) = &lignes[n];
             let mut groupes = groupes.join(",");
             // Une ligne tient toujours dans une réponse.
             groupes.truncate(fil::ECHANGE / 2);
-            format!("{nom}\t{administrateur}\t{suspendu}\t{groupes}\n")
+            format!("{nom}\t{administrateur}\t{suspendu}\t{groupes}\t{exigee}\n")
         } else {
             let v = &e.evenements[n];
             format!("{}\t{}\t{}\t{}\t{}\n", v.heure, v.action as u8, nom(v.auteur), nom(v.cible), v.nombre)
@@ -691,7 +1088,7 @@ extern "C" fn run() -> ! {
         rt::exit(S_CONFIG)
     }
     let hw = Noyau { cle: rt::config(fil::C_CLE) };
-    let mut s = Service { hw, src: Machine(hw), ouverture: 0, registre: None, illisible: false, jeton: None, planning: (0, Vec::new()), lue: Vec::new(), ecrite: Vec::new() };
+    let mut s = Service { hw, src: Machine(hw), ouverture: 0, registre: None, illisible: false, jeton: None, tenue: 0, planning: (0, Vec::new()), lue: Vec::new(), ecrite: Vec::new() };
     let mut b = vec![0u8; fil::ECHANGE];
     loop {
         let recu = hw.appel(fil::ATTENDRE, 0, b.as_mut_ptr() as u64);

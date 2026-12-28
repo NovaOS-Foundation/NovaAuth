@@ -8,9 +8,15 @@ publish = false
 [workspace]
 
 [dependencies]
+aes = { version = "=0.8.4", default-features = false, features = ["zeroize"] }
 argon2 = { version = "=0.5.3", default-features = false, features = ["alloc", "zeroize"] }
 chacha20poly1305 = { version = "=0.10.1", default-features = false }
+cbc = { version = "=0.1.2", default-features = false, features = ["block-padding"] }
+des = { version = "=0.8.1", default-features = false, features = ["zeroize"] }
 hkdf = { version = "=0.12.4", default-features = false }
+hmac = { version = "=0.12.1", default-features = false }
+p256 = { version = "=0.13.2", default-features = false, features = ["ecdh", "ecdsa"] }
+sha1 = { version = "=0.10.6", default-features = false, features = ["force-soft"] }
 sha2 = { version = "0.10.9", default-features = false }
 subtle = { version = "2.6", default-features = false }
 zeroize = { version = "1", default-features = false, features = ["alloc"] }
@@ -18,3 +24,7 @@ zeroize = { version = "1", default-features = false, features = ["alloc"] }
 [profile.release]
 panic = "abort"
 overflow-checks = true
+
+# Argon2id et P-256 sans optimisation font durer les essais sur l'hôte.
+[profile.dev.package."*"]
+opt-level = 2
