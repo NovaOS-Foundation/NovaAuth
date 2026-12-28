@@ -13,13 +13,14 @@ struct Cle {
     b: Rc<RefCell<Vec<u8>>>,
     /// Octets encore acceptés avant une coupure.
     coupure: Rc<RefCell<Option<usize>>>,
+    absente: Rc<RefCell<bool>>,
 }
 impl Cle {
     fn neuve() -> Self {
         Self::avec(image_vierge())
     }
     fn avec(b: Vec<u8>) -> Self {
-        Self { b: Rc::new(RefCell::new(b)), coupure: Rc::default() }
+        Self { b: Rc::new(RefCell::new(b)), coupure: Rc::default(), absente: Rc::default() }
     }
     fn copie(&self) -> Vec<u8> {
         self.b.borrow().clone()
@@ -34,6 +35,9 @@ impl Support for Cle {
         let n = self.coupure.borrow().unwrap_or(o.len()).min(o.len());
         self.b.borrow_mut()[i * EMPLACEMENT..][..n].copy_from_slice(&o[..n]);
         if n < o.len() { Err(Refus::Incertain) } else { Ok(()) }
+    }
+    fn present(&self) -> bool {
+        !*self.absente.borrow()
     }
 }
 struct Monde {
@@ -60,7 +64,7 @@ fn monde() -> Monde {
 /// Un administrateur « alice » connecté.
 fn alice() -> (Registre<Cle>, Cle, Monde, Jeton) {
     let (cle, mut m) = (Cle::neuve(), monde());
-    let mut r = Registre::ouvrir(cle.clone(), COUT).ok().unwrap();
+    let mut r = Registre::ouvrir(cle.clone(), COUT, &mut monde()).ok().unwrap();
     let j = r.premier_compte("alice", A, None, &mut m).ok().unwrap();
     coffre(&mut r, &j, &mut m);
     (r, cle, m, j)
@@ -84,7 +88,10 @@ fn installer(r: &mut Registre<Cle>, j: &Jeton, nom: &str, administrateur: bool, 
     rendu
 }
 fn rouvrir(cle: &Cle) -> Resultat<Registre<Cle>> {
-    Registre::ouvrir(Cle::avec(cle.copie()), COUT)
+    Registre::ouvrir(Cle::avec(cle.copie()), COUT, &mut monde())
+}
+fn rouvrir_a(cle: &Cle, m: &mut Monde) -> Registre<Cle> {
+    Registre::ouvrir(cle.clone(), COUT, m).ok().unwrap()
 }
 /// Connexion d'un compte sans clé de sécurité.
 fn ouvrir(r: &mut Registre<Cle>, nom: &str, mot: &[u8], m: &mut Monde) -> Resultat<Jeton> {
@@ -260,7 +267,10 @@ fn essais_ralentis_et_traces() {
     }
     let Refus::Patienter(ms) = refus(ouvrir(&mut r, "alice", A, &mut m)) else { panic!("attente attendue") };
     assert_eq!(ms, 1000);
-    assert!(cle.copie() == avant, "un essai manqué n'écrit rien");
+    assert!(cle.copie() != avant, "chaque essai manqué est gardé avant la réponse");
+    let garde = cle.copie();
+    assert_eq!(refus(ouvrir(&mut r, "alice", A, &mut m)), Refus::Patienter(1000));
+    assert!(cle.copie() == garde, "attendre n'use pas le support");
     m.t += ms;
     assert_eq!(refus(ouvrir(&mut r, "alice", B, &mut m)), Refus::Echec);
     assert_eq!(refus(ouvrir(&mut r, "alice", A, &mut m)), Refus::Patienter(2000));
@@ -277,6 +287,96 @@ fn essais_ralentis_et_traces() {
 }
 
 #[test]
+fn essais_gardes_au_redemarrage() {
+    let (mut r, cle, mut m, j) = alice();
+    installer(&mut r, &j, "bob", false, &mut m);
+    r.deconnecter(&j, true, &mut m).unwrap();
+    // Redémarrer après chaque essai n'en offre aucun de plus.
+    for n in 0..12 {
+        let mut neuf = Monde { n: 1000 + n, t: 1 };
+        let mut r = rouvrir_a(&cle, &mut neuf);
+        if let Err(Refus::Patienter(ms)) = ouvrir(&mut r, "alice", B, &mut neuf) {
+            assert_eq!(ms, (1000 << (n - 3)).min(300_000), "essai {n}");
+            neuf.t += ms;
+            assert_eq!(refus(ouvrir(&mut r, "alice", B, &mut neuf)), Refus::Echec);
+        } else {
+            assert!(n < 3);
+        }
+        // Un autre compte entre sans attendre.
+        let k = ouvrir(&mut r, "bob", B, &mut neuf).ok().unwrap();
+        r.deconnecter(&k, true, &mut neuf).unwrap();
+    }
+    // Le bon mot de passe remet à zéro, pour les démarrages suivants aussi.
+    let mut m = Monde { n: 5000, t: 1 };
+    let mut r = rouvrir_a(&cle, &mut m);
+    m.t += 300_000;
+    ouvrir(&mut r, "alice", A, &mut m).ok().unwrap();
+    let mut r = rouvrir_a(&cle, &mut m);
+    let j = ouvrir(&mut r, "alice", A, &mut m).ok().unwrap();
+    let e = &r.etat(&j).unwrap().evenements;
+    assert_eq!(e.iter().filter(|e| e.action == Action::EssaisManques).map(|e| e.nombre).sum::<u32>(), 12);
+    // Les noms inconnus attendent aussi, comme un compte.
+    for _ in 0..3 {
+        assert_eq!(refus(ouvrir(&mut r, "inconnu", A, &mut m)), Refus::Echec);
+    }
+    assert_eq!(refus(ouvrir(&mut rouvrir_a(&cle, &mut m), "autre", A, &mut m)), Refus::Patienter(1000));
+    // Un compte supprimé emporte ses essais.
+    assert_eq!(refus(ouvrir(&mut r, "bob", A, &mut m)), Refus::Echec);
+    r.supprimer(&j, "bob", &mut m).unwrap();
+    assert!(rouvrir(&cle).is_ok());
+}
+
+#[test]
+fn essai_manque_sans_support_ou_mal_ecrit() {
+    let (mut r, cle, mut m, j) = alice();
+    r.verrouiller(&j, false, &mut m).unwrap();
+    let avant = cle.copie();
+    *cle.absente.borrow_mut() = true;
+    // La clé retirée, on peut encore se tromper, puis rouvrir son écran.
+    assert_eq!(refus(reprendre(&mut r, &j, B, false, &mut m)), Refus::Echec);
+    reprendre(&mut r, &j, A, false, &mut m).unwrap();
+    assert!(cle.copie() == avant);
+    *cle.absente.borrow_mut() = false;
+    *cle.coupure.borrow_mut() = Some(100);
+    assert_eq!(refus(ouvrir(&mut r, "alice", B, &mut m)), Refus::Incertain);
+    assert!(!r.sur());
+}
+
+#[test]
+fn ports_usb_bloques() {
+    let (mut r, cle, mut m, j) = alice();
+    installer(&mut r, &j, "bob", false, &mut m);
+    assert!(!r.usb_bloque(None) && !r.usb_bloque(Some(&j)));
+    r.bloquer_usb(&j, Some("bob"), &mut m).unwrap();
+    let b = ouvrir(&mut r, "bob", B, &mut m).ok().unwrap();
+    // Pour ses sessions à lui, écran verrouillé compris.
+    assert!(!r.usb_bloque(None) && !r.usb_bloque(Some(&j)) && r.usb_bloque(Some(&b)));
+    assert_eq!((r.usb(&b), r.usb(&j)), (Ok((false, true)), Ok((false, false))));
+    r.verrouiller(&b, true, &mut m).unwrap();
+    assert!(r.usb_bloque(Some(&b)));
+    reprendre(&mut r, &b, B, true, &mut m).unwrap();
+    // Seul un administrateur règle, et permettre lui redemande qui il est.
+    assert_eq!(refus(r.bloquer_usb(&b, None, &mut m)), Refus::Interdit);
+    let faux = renouveler(&mut r, &b, B, &mut m).ok().unwrap();
+    assert_eq!(refus(r.permettre_usb(&b, &faux, Some("bob"), &mut m)), Refus::Interdit);
+    assert_eq!(refus(r.permettre_usb(&j, &faux, Some("bob"), &mut m)), Refus::Interdit);
+    assert_eq!(refus(r.bloquer_usb(&j, Some("personne"), &mut m)), Refus::Absent);
+    r.bloquer_usb(&j, None, &mut m).unwrap();
+    let mut n = rouvrir_a(&cle, &mut m);
+    assert!(n.usb_bloque(None), "gardé au redémarrage, avant toute connexion");
+    let j = ouvrir(&mut n, "alice", A, &mut m).ok().unwrap();
+    let p = renouveler(&mut n, &j, A, &mut m).ok().unwrap();
+    n.permettre_usb(&j, &p, None, &mut m).unwrap();
+    assert!(!n.usb_bloque(Some(&j)));
+    let b = ouvrir(&mut n, "bob", B, &mut m).ok().unwrap();
+    assert!(n.usb_bloque(Some(&b)), "le réglage du compte reste");
+    n.permettre_usb(&j, &p, Some("bob"), &mut m).unwrap();
+    assert!(!n.usb_bloque(Some(&b)));
+    let vus: Vec<_> = n.etat(&j).unwrap().evenements.iter().map(|e| e.action).filter(|a| *a as u8 >= Action::BloquerUsb as u8).collect();
+    assert_eq!(vus, [Action::BloquerUsb, Action::BloquerUsbServeur, Action::PermettreUsbServeur, Action::PermettreUsb]);
+}
+
+#[test]
 fn coupure_a_chaque_endroit() {
     let (mut r, cle, mut m, j) = alice();
     r.creer(&j, "bob", B, false, None, &mut m).unwrap();
@@ -284,7 +384,7 @@ fn coupure_a_chaque_endroit() {
     let fin = 2000;
     for n in (0..fin).step_by(7).chain([EMPLACEMENT - 1]) {
         let c = Cle::avec(avant.clone());
-        let mut r = Registre::ouvrir(c.clone(), COUT).ok().unwrap();
+        let mut r = Registre::ouvrir(c.clone(), COUT, &mut monde()).ok().unwrap();
         let a = ouvrir(&mut r, "alice", A, &mut m).ok().unwrap();
         *c.coupure.borrow_mut() = Some(n);
         assert_eq!(refus(r.creer(&a, "carol", B, false, None, &mut m)), Refus::Incertain);
@@ -301,12 +401,12 @@ fn premier_compte_coupe() {
     let mut m = monde();
     for n in [0, 1, 8, 20, 60, 200] {
         let c = Cle::neuve();
-        let mut r = Registre::ouvrir(c.clone(), COUT).ok().unwrap();
+        let mut r = Registre::ouvrir(c.clone(), COUT, &mut monde()).ok().unwrap();
         *c.coupure.borrow_mut() = Some(n);
         assert_eq!(refus(r.premier_compte("alice", A, None, &mut m)), Refus::Incertain);
         *c.coupure.borrow_mut() = None;
         // Jamais annoncé réussi : le support est encore neuf.
-        assert!(Registre::ouvrir(c, COUT).ok().unwrap().vierge(), "coupure à {n}");
+        assert!(Registre::ouvrir(c, COUT, &mut monde()).ok().unwrap().vierge(), "coupure à {n}");
     }
 }
 
@@ -342,7 +442,7 @@ fn registre_plein_tient_dans_son_emplacement() {
 #[test]
 fn cout_ordinaire() {
     let mut m = monde();
-    let mut r = Registre::ouvrir(Cle::neuve(), Cout::ORDINAIRE).ok().unwrap();
+    let mut r = Registre::ouvrir(Cle::neuve(), Cout::ORDINAIRE, &mut monde()).ok().unwrap();
     r.premier_compte("alice", A, None, &mut m).ok().unwrap();
     assert_eq!(refus(ouvrir(&mut r, "alice", B, &mut m)), Refus::Echec);
     ouvrir(&mut r, "alice", A, &mut m).ok().unwrap();
@@ -353,11 +453,13 @@ fn cout_ordinaire() {
 fn sessions_sans_la_cle() {
     let (mut r, cle, mut m, j) = alice();
     *cle.coupure.borrow_mut() = Some(0);
+    *cle.absente.borrow_mut() = true;
     r.verrouiller(&j, false, &mut m).unwrap();
     assert_eq!(refus(reprendre(&mut r, &j, B, false, &mut m)), Refus::Echec);
     reprendre(&mut r, &j, A, false, &mut m).unwrap();
     assert!(r.sur() && r.qui(&j).is_ok());
     *cle.coupure.borrow_mut() = None;
+    *cle.absente.borrow_mut() = false;
     r.creer_groupe(&j, "projet", &mut m).unwrap();
     let vus: Vec<_> = r.etat(&j).unwrap().evenements.iter().map(|e| e.action).collect();
     assert_eq!(vus[vus.len() - 4..], [Action::Verrouiller, Action::Deverrouiller, Action::EssaisManques, Action::CreerGroupe]);

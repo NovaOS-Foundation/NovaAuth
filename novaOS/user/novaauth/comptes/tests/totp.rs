@@ -73,7 +73,7 @@ struct Scene {
 /// Alice, avec des codes à 6 chiffres, sur un PC réglé à l'heure de Paris.
 fn scene() -> Scene {
     let mut m = Monde { tirage: 0, vraie: 1_798_400_000, pc: 3600, ecoule: 0 };
-    let mut r = Registre::ouvrir(Memoire(Rc::new(RefCell::new(image_vierge()))), COUT).ok().unwrap();
+    let mut r = Registre::ouvrir(Memoire(Rc::new(RefCell::new(image_vierge()))), COUT, &mut m).ok().unwrap();
     let j = r.premier_compte("alice", A, None, &mut m).ok().unwrap();
     let code = Code::neuf(&mut m);
     r.creer_coffre(&j, true, false, Some(&code), &mut m).unwrap();
@@ -120,7 +120,7 @@ fn mot_de_passe_et_code() {
     assert_eq!(s.r.etape(&j), Ok(Etape::Prete));
     assert_eq!(s.r.entrer(&a, Seconde::Totp(&y), &mut s.m).err(), Some(Refus::Echec));
     assert_eq!(s.essayer(&c, None).err(), Some(Refus::DejaServi));
-    s.r = Registre::ouvrir(s.r.support().clone(), COUT).ok().unwrap();
+    s.r = Registre::ouvrir(s.r.support().clone(), COUT, &mut s.m).ok().unwrap();
     assert_eq!(s.essayer(&c, None).err(), Some(Refus::DejaServi), "encore vrai après un redémarrage");
     // Une horloge qui dérive d'un pas, dans chaque sens, est suivie.
     for d in [25, 25, 25, -30, -30, -30] {

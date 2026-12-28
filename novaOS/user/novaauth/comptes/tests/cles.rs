@@ -34,8 +34,10 @@ impl Sources for Monde {
         self.0 += 1;
         Sha256::digest(self.0.to_le_bytes())[..16].try_into().unwrap()
     }
+    /// Assez de temps passe entre deux demandes pour ne jamais attendre.
     fn instant(&mut self) -> u64 {
-        1
+        self.0 += 1_000_000;
+        self.0
     }
     fn heure(&mut self) -> u64 {
         1
@@ -291,7 +293,7 @@ struct Scene {
 /// Alice, administratrice, sans clé de sécurité.
 fn scene() -> Scene {
     let (cle, mut m) = (Support2(Rc::new(RefCell::new(image_vierge()))), Monde(0));
-    let mut r = Registre::ouvrir(cle.clone(), COUT).ok().unwrap();
+    let mut r = Registre::ouvrir(cle.clone(), COUT, &mut m).ok().unwrap();
     let j = r.premier_compte("alice", A, None, &mut m).ok().unwrap();
     let code = Code::neuf(&mut m);
     r.creer_coffre(&j, true, false, Some(&code), &mut m).unwrap();
@@ -334,7 +336,7 @@ impl Scene {
         self.r.prendre_cles(j).ok().unwrap().0.fichiers[..] == self.fichiers
     }
     fn relire(&mut self) {
-        self.r = Registre::ouvrir(Support2(Rc::new(RefCell::new(self.cle.0.borrow().clone()))), COUT).ok().unwrap();
+        self.r = Registre::ouvrir(Support2(Rc::new(RefCell::new(self.cle.0.borrow().clone()))), COUT, &mut self.m).ok().unwrap();
     }
     fn code(&self) -> Vec<u8> {
         self.code.texte().as_bytes().to_vec()

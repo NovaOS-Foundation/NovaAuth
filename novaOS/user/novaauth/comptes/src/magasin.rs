@@ -7,15 +7,19 @@ use sha2::{Digest, Sha256};
 
 /// Octets d'un emplacement, multiple de 4096.
 pub const EMPLACEMENT: usize = 256 * 1024;
-const MAGIE: &[u8; 8] = b"NVCPT004";
+const MAGIE: &[u8; 8] = b"NVCPT005";
 /// Magie, génération, longueur, empreinte.
 const ENTETE: usize = 8 + 8 + 4 + 32;
 
 /// Partition des comptes. `ecrire` ne rend `Ok` qu'après vidage et relecture
-/// identique de l'emplacement entier.
+/// identique de tout ce qui porte le registre dans l'emplacement.
 pub trait Support {
     fn lire(&mut self, emplacement: usize, octets: &mut [u8]) -> Resultat<()>;
     fn ecrire(&mut self, emplacement: usize, octets: &[u8]) -> Resultat<()>;
+    /// Faux tant que le support est retiré.
+    fn present(&self) -> bool {
+        true
+    }
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -28,7 +32,7 @@ pub struct Lu {
 
 fn empreinte(generation: u64, corps: &[u8]) -> [u8; 32] {
     let mut h = Sha256::new();
-    h.update(b"NovaAuth/comptes/4");
+    h.update(b"NovaAuth/comptes/5");
     h.update(generation.to_le_bytes());
     h.update((corps.len() as u64).to_le_bytes());
     h.update(corps);
@@ -129,6 +133,6 @@ mod tests {
     #[test]
     fn partition_neuve_de_la_cle() {
         let hexa: alloc::string::String = Sha256::digest(image_vierge()).iter().map(|o| alloc::format!("{o:02x}")).collect();
-        assert_eq!(hexa, "92c3c1c8d394687db113bf9f293a1f86cfa70880094ea750f18fa89fd9b0da34");
+        assert_eq!(hexa, "a08d0821cacff96b8fa33837f9663538d51a52b3672f0ba7e4138c64c4b6d3e2");
     }
 }

@@ -104,6 +104,7 @@ impl Noyau {
 struct Cle {
     hw: Noyau,
     image: Vec<u8>,
+    ouverture: u64,
 }
 impl Support for Cle {
     fn lire(&mut self, emplacement: usize, octets: &mut [u8]) -> Resultat<()> {
@@ -117,6 +118,9 @@ impl Support for Cle {
         self.hw.essayer(fil::PUBLIER, emplacement as u32, 0).map_err(|_| Refus::Incertain)?;
         self.image[emplacement * EMPLACEMENT..][..EMPLACEMENT].copy_from_slice(octets);
         Ok(())
+    }
+    fn present(&self) -> bool {
+        self.hw.ouverture() == self.ouverture
     }
 }
 
@@ -303,11 +307,12 @@ impl Service {
             self.hw.appel(fil::LIRE, n as u32, page.as_mut_ptr() as u64);
         }
         self.ouverture = ouverture;
-        if self.registre.as_ref().is_some_and(|r| r.sur() && r.support().image == image) {
+        if let Some(r) = self.registre.as_mut().filter(|r| r.sur() && r.support().image == image) {
+            r.support_mut().ouverture = ouverture;
             return;
         }
         self.jeton = None;
-        let r = Registre::ouvrir(Cle { hw: self.hw, image }, Cout::ORDINAIRE);
+        let r = Registre::ouvrir(Cle { hw: self.hw, image, ouverture }, Cout::ORDINAIRE, &mut self.src);
         self.illisible = r.is_err();
         self.registre = r.ok();
     }
@@ -322,7 +327,30 @@ impl Service {
             self.lue = Vec::new();
             self.ecrite = Vec::new();
         }
+        // Sans registre lu, les ports restent comme ils sont.
+        if let Some(r) = &self.registre {
+            self.hw.appel(fil::USB, r.usb_bloque(self.jeton.as_ref()).into(), 0);
+        }
         self.hw.nommer(identite.as_deref().unwrap_or(&[]));
+    }
+    /// Dit au noyau ce que l'écran de connexion peut proposer, et l'issue de sa demande.
+    fn accueillir(&mut self, message: &str) {
+        let situation = match &self.registre {
+            _ if !self.presente() => fil::S_ABSENTE,
+            None => fil::S_ILLISIBLE,
+            Some(r) if r.vierge() => fil::S_VIERGE,
+            Some(_) => fil::S_PRETE,
+        };
+        let message = &message[..message.floor_char_boundary(fil::ACCUEIL_MAX)];
+        self.hw.appel(fil::ACCUEIL, situation | (message.len() as u32) << 8, message.as_ptr() as u64);
+    }
+    /// Nom tapé sur l'écran de connexion : le premier compte d'une clé neuve, sinon une
+    /// connexion ordinaire.
+    fn connecter(&mut self, nom: &[u8]) -> String {
+        let vierge = self.registre.as_ref().is_some_and(|r| r.vierge());
+        let Ok(longueur) = u8::try_from(nom.len()) else { return refus(Non(w::INVALID, 0)) };
+        let demande = [&[if vierge { w::ADD } else { w::LOGIN }, longueur], nom].concat();
+        self.servir(&demande).map_or_else(refus, |_| String::new())
     }
 
     /// Donne au noyau les tables à suivre, si elles ou les droits de leurs comptes ont changé.
@@ -790,8 +818,8 @@ impl Service {
             (n, reste) = (n + 1, suite);
         }
         let attendus = match op {
-            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY | w::KEYS | w::TOTP | w::TOTP_ADD | w::TOTP_REMOVE | w::CARDS => 0..=0,
-            w::PASSWORD | w::DURATION => 0..=1,
+            w::WHO | w::LOGOUT | w::LOCK | w::AUTHORIZE | w::RECOVERY | w::KEYS | w::TOTP | w::TOTP_ADD | w::TOTP_REMOVE | w::CARDS | w::USB_STATE => 0..=0,
+            w::PASSWORD | w::DURATION | w::USB_BLOCK | w::USB_ALLOW => 0..=1,
             w::ADD => 1..=3,
             w::JOIN | w::LEAVE | w::REQUIRE => 2..=2,
             _ => 1..=1,
@@ -809,7 +837,7 @@ impl Service {
             return non(if self.illisible && presente { w::UNREADABLE } else { w::NO_KEY });
         }
         // Voir qui l'on est, verrouiller et partir restent possibles sans la clé.
-        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE | w::KEYS | w::TOTP | w::CARDS) {
+        if !presente && !matches!(op, w::WHO | w::LOCK | w::LOGOUT | w::ID | w::LIST | w::AUDIT | w::REFERENCE | w::KEYS | w::TOTP | w::CARDS | w::USB_STATE) {
             return non(w::NO_KEY);
         }
         let (hw, src) = (self.hw, &mut self.src);
@@ -927,6 +955,21 @@ impl Service {
                     self.registre.as_mut().unwrap().lever_exigence(&j, &preuve, nom, &mut self.src)?;
                 }
             },
+            w::USB_STATE => {
+                let (serveur, compte) = r.usb(&j)?;
+                return Ok((u32::from(serveur) | u32::from(compte) << 1, Vec::new()));
+            }
+            w::USB_BLOCK => r.bloquer_usb(&j, (n == 1).then_some(nom), src)?,
+            w::USB_ALLOW => {
+                let cible = (n == 1).then_some(nom);
+                r.etat(&j)?;
+                if let Some(nom) = cible {
+                    r.consulter(&j, nom)?;
+                }
+                let quoi = cible.map_or_else(|| String::from("Débloquer les ports USB du serveur"), |n| format!("Débloquer les ports USB de {n}"));
+                let (_, preuve, _) = self.confirmer(&j, &quoi)?;
+                self.registre.as_mut().unwrap().permettre_usb(&j, &preuve, cible, &mut self.src)?;
+            }
             w::DURATION if n == 0 => return Ok((r.duree(&j)?.into(), Vec::new())),
             w::DURATION => {
                 let minutes = nom.parse().ok().filter(|m| *m <= w::DURATION_MAX).ok_or(Non(w::INVALID, 0))?;
@@ -1015,6 +1058,33 @@ impl Service {
     }
 }
 
+/// Ce que l'écran de connexion dit d'un refus.
+fn refus(Non(etat, n): Non) -> String {
+    match etat {
+        w::CANCELLED => "Abandonné.",
+        w::FAILED => "Nom ou mot de passe faux.",
+        w::WAIT => return format!("Trop d'essais, attends {n} s."),
+        w::INVALID => "Nom refusé : minuscules, chiffres et « - », 32 caractères au plus.",
+        w::MISMATCH => "Les deux mots de passe diffèrent.",
+        w::PASSWORD_LENGTH => "Mot de passe refusé : de 8 à 128 caractères.",
+        w::NO_KEY => "Clé de démarrage retirée.",
+        w::UNREADABLE => "Comptes illisibles.",
+        w::UNCERTAIN => "Écriture non confirmée par la clé de démarrage : débranche-la, puis rebranche-la.",
+        w::KEY_GONE => "Clé de sécurité retirée, ou pas touchée à temps.",
+        w::KEY_UNKNOWN => "Cette clé de sécurité n'est pas inscrite pour ce compte.",
+        w::KEY_UNSUITABLE => "Cette clé ne convient pas : il lui faut FIDO2 et « hmac-secret », sans code à chaque usage.",
+        w::CARD_UNSUITABLE => "Cette clé ne convient pas : il lui faut une carte à puce PIV, sa clé P-256 en 9D et un code PIN.",
+        w::CARD_MANAGED => "La carte à puce de cette clé est déjà gérée ailleurs : NovaOS n'y crée pas de clé.",
+        w::KEY_PIN => "Cette clé demande son code PIN, que NovaOS ne sait pas encore saisir.",
+        w::PIN_FALSE => "Code PIN faux.",
+        w::PIN_BLOCKED => "Code PIN bloqué : débloque la clé avec son code PUK, sur un autre ordinateur.",
+        w::KEY_FALSE => "Réponse de la clé de sécurité refusée.",
+        w::NO_CLOCK => "L'heure du PC est inconnue : aucun code à 6 chiffres ne peut être vérifié.",
+        w::NO_MEMORY => "Mémoire insuffisante.",
+        _ => "Connexion refusée.",
+    }.into()
+}
+
 fn en_minutes(n: u8) -> String {
     format!("{n} minute{}", if n == 1 { "" } else { "s" })
 }
@@ -1050,18 +1120,18 @@ fn lister(r: &Registre<Cle>, j: &Jeton, op: u8, debut: usize) -> Reponse {
     if op == w::LIST {
         for c in e.comptes.iter().filter(|c| c.statut != Statut::Supprime) {
             let groupes: Vec<_> = e.groupes_de(c.id).map(|g| g.nom.as_str()).collect();
-            lignes.push((c.nom.as_str(), u8::from(c.administrateur), u8::from(c.statut == Statut::Suspendu), groupes, c.exigee.map_or("", Methode::nom)));
+            lignes.push((c.nom.as_str(), u8::from(c.administrateur), u8::from(c.statut == Statut::Suspendu), groupes, c.exigee.map_or("", Methode::nom), u8::from(c.usb_bloque)));
         }
     }
     let total = if op == w::LIST { lignes.len() } else { e.evenements.len() };
     let mut sortie = String::new();
     for n in debut..total {
         let ligne = if op == w::LIST {
-            let (nom, administrateur, suspendu, groupes, exigee) = &lignes[n];
+            let (nom, administrateur, suspendu, groupes, exigee, usb) = &lignes[n];
             let mut groupes = groupes.join(",");
             // Une ligne tient toujours dans une réponse.
             groupes.truncate(fil::ECHANGE / 2);
-            format!("{nom}\t{administrateur}\t{suspendu}\t{groupes}\t{exigee}\n")
+            format!("{nom}\t{administrateur}\t{suspendu}\t{groupes}\t{exigee}\t{usb}\n")
         } else {
             let v = &e.evenements[n];
             format!("{}\t{}\t{}\t{}\t{}\n", v.heure, v.action as u8, nom(v.auteur), nom(v.cible), v.nombre)
@@ -1120,8 +1190,16 @@ extern "C" fn run() -> ! {
                 s.verrou(&nom);
                 s.nommer();
             }
-            fil::DE_CLE => {}
+            fil::DE_CLE => s.nommer(),
+            fil::DE_CONNEXION => {
+                let message = s.connecter(&demande);
+                s.nommer();
+                s.accueillir(&message);
+            }
             _ => rt::exit(S_NOYAU),
+        }
+        if (recu >> 32) as u32 != fil::DE_CONNEXION {
+            s.accueillir("");
         }
         s.planifier();
         b.zeroize();
