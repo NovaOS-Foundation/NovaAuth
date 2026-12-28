@@ -44,6 +44,7 @@ const ESSAIS: usize = 3;
 const ETAPES: usize = 16;
 /// Une clé muette laissée en place ne retient pas l'écran des minutes entières.
 const ESSAIS_CLE: usize = 5;
+const SECOND_CODE: &str = "L'heure du PC est à vérifier. Quand le code change, donne le nouveau :";
 
 type Secret = Zeroizing<Vec<u8>>;
 
@@ -427,8 +428,9 @@ impl Service {
                 Some(Panne::CodeBloque) => "Code PIN bloqué. ",
                 Some(_) => "Réponse de la clé refusée. ",
             };
+            let quoi = if sauf == 0 { "Branche ou rebranche ta clé de sécurité" } else { "Retire-la, puis branche la tienne" };
             let suite = if secours { ", ou Entrée si tu l'as perdue (code de secours) :" } else { " :" };
-            let n = hw.attendre_cle(&format!("{avant}Branche ta clé de sécurité{suite}"), sauf, secours).ok_or(Non(w::CANCELLED, 0))?;
+            let n = hw.attendre_cle(&format!("{avant}{quoi}{suite}"), sauf, secours).ok_or(Non(w::CANCELLED, 0))?;
             if n == 0 {
                 return hw.saisir("Code de secours :").map(Preuve::Code).ok_or(Non(w::CANCELLED, 0));
             }
@@ -462,7 +464,7 @@ impl Service {
             let (r, src) = (self.registre.as_mut().unwrap(), &mut self.src);
             let mut issue = r.verifier_totp(a, &saisie, None, src);
             if matches!(issue, Err(Refus::HeureChangee)) {
-                let suivant = hw.demander("L'heure du PC a changé. Attends le code suivant de ton application, et donne-le :").ok_or(Non(w::CANCELLED, 0))?;
+                let suivant = hw.demander(SECOND_CODE).ok_or(Non(w::CANCELLED, 0))?;
                 issue = r.verifier_totp(a, &saisie, Some(&suivant), src);
             }
             avant = match issue {
@@ -474,30 +476,32 @@ impl Service {
         }
         non(w::FAILED)
     }
-    /// Montre un secret neuf à une application, puis attend deux codes qui se suivent.
+    /// Montre un secret neuf à une application, puis attend un de ses codes.
     fn inscrire_totp(&mut self, j: &Jeton, a: &Attente, r: &Renouvellement) -> Result<(), Non> {
         let hw = self.hw;
         let registre = self.registre.as_ref().unwrap();
         let g = registre.graine(j, r, &mut self.src)?;
         let maintenant = registre.etape(j)? == Etape::Prete;
         let adresse = g.adresse(&registre.nom(j)?);
-        let secret = Zeroizing::new(format!("Scanne ce QR code, ou tape {}  Premier code affiché :", &**g.texte()));
+        let secret = Zeroizing::new(format!("Scanne ce QR code, ou tape {}  Code affiché :", &**g.texte()));
         let mut avant = if maintenant { "" } else { "Exigé par un administrateur. " };
         hw.appel(fil::QR, adresse.len() as u32, adresse.as_ptr() as u64);
         let issue = (|| {
-            let mut code = None;
             for _ in 0..ESSAIS_CLE {
                 let question = Zeroizing::new(format!("{avant}{}", &**secret));
-                avant = "Codes refusés. ";
+                avant = "Code refusé. ";
                 let un = hw.demander(&question).ok_or(Non(w::CANCELLED, 0))?;
-                let deux = hw.demander("Attends qu'il change, puis donne le code suivant :").ok_or(Non(w::CANCELLED, 0))?;
-                if maintenant && (a.exige_cle() || r.code_use()) && code.is_none() {
-                    code = Some(self.code()?);
+                let mut issue = g.eprouver(&un, None, &mut self.src);
+                if matches!(issue, Err(Refus::HeureChangee)) {
+                    let deux = hw.demander(SECOND_CODE).ok_or(Non(w::CANCELLED, 0))?;
+                    issue = g.eprouver(&un, Some(&deux), &mut self.src);
                 }
-                match self.registre.as_mut().unwrap().poser_totp(j, a, r, &g, [&un, &deux], code.as_ref(), &mut self.src) {
-                    Err(Refus::Echec) => {}
-                    issue => return Ok(issue?),
-                }
+                let accord = match issue {
+                    Err(Refus::Echec) => continue,
+                    issue => issue?,
+                };
+                let code = if maintenant && (a.exige_cle() || r.code_use()) { Some(self.code()?) } else { None };
+                return Ok(self.registre.as_mut().unwrap().poser_totp(j, a, r, &accord, code.as_ref(), &mut self.src)?);
             }
             non(w::FAILED)
         })();

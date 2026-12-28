@@ -9,7 +9,7 @@ use crate::{
     magasin::{self, Support},
     mot_de_passe::{self, Atelier, Cout, Empreinte, Scelleur},
     piv::{self, Carte},
-    totp::{CodeJuste, Graine, Totp},
+    totp::{Accord, CodeJuste, Graine, Totp},
 };
 use alloc::{string::String, vec::Vec};
 use subtle::ConstantTimeEq;
@@ -828,17 +828,16 @@ impl<S: Support> Registre<S> {
         self.renouvelable(j, r)?;
         Ok(Graine::neuve(&r.maitre, src))
     }
-    /// Avec deux codes qui se suivent. Les clés de sécurité du compte, s'il en a, ne valent
+    /// Avec l'accord de `Graine::eprouver`. Les clés de sécurité du compte, s'il en a, ne valent
     /// plus rien. `code` est neuf et déjà noté s'il en avait, ou si l'ancien vient de servir :
     /// `InscrireMethode` s'en passe.
     #[allow(clippy::too_many_arguments)]
-    pub fn poser_totp(&mut self, j: &Jeton, a: &Attente, r: &Renouvellement, g: &Graine, codes: [&[u8]; 2], code: Option<&Code>, src: &mut impl Sources) -> Resultat<()> {
+    pub fn poser_totp(&mut self, j: &Jeton, a: &Attente, r: &Renouvellement, accord: &Accord, code: Option<&Code>, src: &mut impl Sources) -> Resultat<()> {
         let (id, mut k) = self.renouvelable(j, r)?;
         let lien = self.lien(id);
         if (k.renforce() || r.code_use) && code.is_none() && self.etape(j)? == Etape::Prete {
             return Err(Refus::Interdit);
         }
-        let t = g.eprouver(codes[0], codes[1], src)?;
         if k.renforce() {
             k.simplifier();
             k.poser_mot(&r.maitre, a.preuve.scelleur.as_ref().ok_or(Refus::Interdit)?, lien, src);
@@ -846,7 +845,7 @@ impl<S: Support> Registre<S> {
         if let Some(code) = code {
             k.poser_code(&r.maitre, code, lien, src);
         }
-        self.retoucher_coffre(Action::PoserTotp, id, src, |c| (c.coffre, c.totp) = (Some(k), Some(t)))?;
+        self.retoucher_coffre(Action::PoserTotp, id, src, |c| (c.coffre, c.totp) = (Some(k), Some(accord.0)))?;
         self.garder_parts(id, &r.maitre);
         Ok(())
     }

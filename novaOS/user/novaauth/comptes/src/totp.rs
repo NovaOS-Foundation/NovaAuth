@@ -6,8 +6,8 @@
 //! Il n'ajoute rien aux fichiers chiffrés, contrairement à une clé de sécurité.
 //!
 //! L'horloge d'un PC n'est pas sûre : Windows la met à l'heure locale, et la change deux
-//! fois par an. L'écart avec l'heure des applications est mesuré par deux codes qui se
-//! suivent, puis corrigé à chaque connexion.
+//! fois par an. L'écart avec l'heure des applications est mesuré par un code, ou par deux
+//! s'il est inhabituel, puis corrigé à chaque connexion.
 use crate::{Id, Refus, Resultat, Sources, coffre::{Cle, deriver}};
 use alloc::{format, string::String};
 use hmac::{Hmac, Mac};
@@ -17,6 +17,11 @@ use zeroize::Zeroizing;
 const PAS_S: u64 = 30;
 /// Quatorze heures : le fuseau le plus éloigné.
 const ECART_MAX: i64 = 14 * 3600 / PAS_S as i64;
+const HEURE: i64 = 3600 / PAS_S as i64;
+/// Deux minutes de part et d'autre : horloges mal réglées, saisie lente.
+const JEU: i64 = 4;
+/// Codes que l'application a pu montrer entre les deux donnés : cinq minutes.
+const SAUT: u64 = 10;
 const SECRET: usize = 20;
 const SIGNES: &[u8; 32] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
@@ -34,6 +39,8 @@ pub struct Graine {
     pub(crate) sel: [u8; 16],
     secret: Zeroizing<[u8; SECRET]>,
 }
+/// L'application a le bon secret, et l'écart de son heure est connu.
+pub struct Accord(pub(crate) Totp);
 /// Code juste donné maintenant. Seul le registre en fabrique.
 pub struct CodeJuste {
     pub(crate) compte: Id,
@@ -94,22 +101,35 @@ impl Graine {
         t.chars().filter(|c| *c != ' ').for_each(|c| a.push(c));
         a
     }
-    /// Deux codes qui se suivent : l'application a le bon secret, et l'écart est connu.
-    pub(crate) fn eprouver(&self, un: &[u8], deux: &[u8], src: &mut impl Sources) -> Resultat<Totp> {
-        accorder(&Totp { sel: self.sel, ecart: 0, dernier: 0 }, &self.secret, un, deux, maintenant(src)?)
+    /// Un code suffit si l'horloge du PC est juste, à un nombre entier d'heures près. Sinon,
+    /// `HeureChangee` en demande un second, plus récent, à donner dans `deux`.
+    pub fn eprouver(&self, un: &[u8], deux: Option<&[u8]>, src: &mut impl Sources) -> Resultat<Accord> {
+        let (ici, t) = (maintenant(src)?, Totp { sel: self.sel, ecart: 0, dernier: 0 });
+        if let Some(deux) = deux {
+            return accorder(&t, &self.secret, un, deux, ici).map(Accord);
+        }
+        let lu = lire(un).ok_or(Refus::Echec)?;
+        let mut vus = (-ECART_MAX..=ECART_MAX).filter(|e| code(&self.secret, (ici + e) as u64) == lu);
+        let e = vus.next().ok_or(Refus::Echec)?;
+        // Deux heures possibles : le second code tranche.
+        if vus.next().is_some() || (e + JEU).rem_euclid(HEURE) > 2 * JEU {
+            return Err(Refus::HeureChangee);
+        }
+        Ok(Accord(Totp { ecart: e as i32, dernier: (ici + e) as u64, ..t }))
     }
 }
-/// Écart où ces deux codes se suivent, le plus proche de l'ancien.
+/// Écart où le second code vient peu après le premier, le plus proche de l'ancien. Un ou
+/// plusieurs codes ont pu passer entre les deux, le temps de les taper.
 fn accorder(t: &Totp, secret: &[u8; SECRET], un: &[u8], deux: &[u8], ici: i64) -> Resultat<Totp> {
     let (un, deux) = lire(un).zip(lire(deux)).ok_or(Refus::Echec)?;
     (-ECART_MAX..=ECART_MAX).filter(|e| {
         let p = (ici + e) as u64;
-        p - 1 > t.dernier && code(secret, p) == deux && code(secret, p - 1) == un
+        code(secret, p) == deux && (1..=SAUT).any(|d| p - d > t.dernier && code(secret, p - d) == un)
     }).min_by_key(|e| (e - i64::from(t.ecart)).abs()).map(|e| Totp { ecart: e as i32, dernier: (ici + e) as u64, ..*t }).ok_or(Refus::Echec)
 }
 impl Totp {
     /// Un code suffit s'il est proche de l'heure attendue. Loin, l'horloge du PC a pu changer :
-    /// `HeureChangee` demande le suivant, à donner dans `deux`.
+    /// `HeureChangee` en demande un plus récent, à donner dans `deux`.
     pub(crate) fn verifier(&self, maitre: &Cle, un: &[u8], deux: Option<&[u8]>, src: &mut impl Sources) -> Resultat<Self> {
         let (ici, secret) = (maintenant(src)?, secret(maitre, &self.sel));
         if let Some(deux) = deux {
@@ -117,7 +137,7 @@ impl Totp {
         }
         let lu = lire(un).ok_or(Refus::Echec)?;
         let e = i64::from(self.ecart);
-        let pres = [0, -1, 1].map(|d| (ici + e + d) as u64);
+        let pres = [0, -1, 1, -2, 2].map(|d| (ici + e + d) as u64);
         if let Some(p) = pres.into_iter().find(|p| *p > self.dernier && code(&secret, *p) == lu) {
             return Ok(Self { ecart: (p as i64 - ici) as i32, dernier: p, ..*self });
         }

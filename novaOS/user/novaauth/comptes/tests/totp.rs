@@ -83,14 +83,11 @@ fn scene() -> Scene {
     let g = r.graine(&j, &p, &mut m).ok().unwrap();
     let app = Application::lire(&g.texte());
     assert!(g.adresse("alice").ends_with(&g.texte().replace(' ', "")));
-    // Un seul code, deux fois le même ou dans le désordre : pas d'inscription.
-    let (un, deux) = (app.code(m.vraie), app.code(m.vraie + 30));
-    m.passer(30);
-    for faux in [[&un[..], &un], [&deux, &un], [b"000000", &deux]] {
-        assert_eq!(r.poser_totp(&j, &a, &p, &g, faux, None, &mut m), Err(Refus::Echec));
-    }
+    assert_eq!(g.eprouver(b"000000", None, &mut m).err(), Some(Refus::Echec));
     assert_eq!(r.totp(&j), Ok(false));
-    r.poser_totp(&j, &a, &p, &g, [&un, &deux], None, &mut m).unwrap();
+    // Un seul code suffit, même à une heure de décalage.
+    let accord = g.eprouver(&app.code(m.vraie), None, &mut m).ok().unwrap();
+    r.poser_totp(&j, &a, &p, &accord, None, &mut m).unwrap();
     Scene { r, m, j, code, app }
 }
 impl Scene {
@@ -143,6 +140,39 @@ fn mot_de_passe_et_code() {
     assert_eq!(s.r.entrer(&a, Seconde::Code(&secours), &mut s.m).err(), Some(Refus::Echec));
 }
 
+/// L'essai du 28/12 : horloge un peu fausse, codes tapés lentement, l'un d'eux sauté.
+#[test]
+fn inscription_sur_un_pc_mal_regle() {
+    let mut s = scene();
+    let a = s.r.confirmer(&s.j, A, &mut s.m).ok().unwrap();
+    s.m.passer(60);
+    let c = s.app.code(s.m.vraie);
+    let c = s.r.verifier_totp(&a, &c, None, &mut s.m).ok().unwrap();
+    let p = s.r.renouveler(&s.j, &a, Seconde::Totp(&c), &mut s.m).ok().unwrap();
+    for (pc, seul) in [(0, true), (45, true), (3600 - 100, true), (-7200 + 100, true), (600, false), (3600 + 1500, false)] {
+        for saut in [30, 60, 90, 300] {
+            let g = s.r.graine(&s.j, &p, &mut s.m).ok().unwrap();
+            let app = Application::lire(&g.texte());
+            s.m.pc = pc;
+            let un = app.code(s.m.vraie);
+            // Tapé juste après avoir changé à l'écran du téléphone.
+            s.m.passer(20);
+            match g.eprouver(&un, None, &mut s.m) {
+                Ok(_) => assert!(seul),
+                Err(e) => assert_eq!((e, seul), (Refus::HeureChangee, false)),
+            }
+            s.m.passer(saut - 20);
+            let deux = app.code(s.m.vraie);
+            g.eprouver(&un, Some(&deux), &mut s.m).ok().unwrap();
+            for (x, y) in [(&un, &un), (&deux, &un)] {
+                assert_eq!(g.eprouver(x, Some(y), &mut s.m).err(), Some(Refus::Echec));
+            }
+            s.m.passer(330);
+            assert_eq!(g.eprouver(&un, Some(&app.code(s.m.vraie)), &mut s.m).err(), Some(Refus::Echec), "trop loin l'un de l'autre");
+        }
+    }
+}
+
 #[test]
 fn heure_du_pc_changee() {
     let mut s = scene();
@@ -152,7 +182,8 @@ fn heure_du_pc_changee() {
         let r = s.essayer(&un, None).err();
         if r.is_some() {
             assert_eq!(r, Some(Refus::HeureChangee));
-            s.m.passer(30);
+            // Le code suivant a passé pendant la saisie.
+            s.m.passer(60);
             let deux = s.app.code(s.m.vraie);
             assert_eq!(s.essayer(&un, Some(&un)).err(), Some(Refus::Echec));
             let j = s.essayer(&un, Some(&deux)).ok().unwrap();
@@ -205,9 +236,8 @@ fn exige_puis_retire() {
     let (a, p) = s.r.inscription_exigee(&b).ok().unwrap();
     let g = s.r.graine(&b, &p, &mut s.m).ok().unwrap();
     let app = Application::lire(&g.texte());
-    let (un, deux) = (app.code(s.m.vraie), app.code(s.m.vraie + 30));
-    s.m.passer(30);
-    s.r.poser_totp(&b, &a, &p, &g, [&un, &deux], None, &mut s.m).unwrap();
+    let accord = g.eprouver(&app.code(s.m.vraie), None, &mut s.m).ok().unwrap();
+    s.r.poser_totp(&b, &a, &p, &accord, None, &mut s.m).unwrap();
     assert_eq!(s.r.etape(&b), Ok(Etape::PoserCode));
     s.r.poser_code(&b, &Code::neuf(&mut s.m), &mut s.m).unwrap();
     s.r.prendre_cles(&b).ok().unwrap();

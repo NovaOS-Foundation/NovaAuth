@@ -27,7 +27,7 @@ pub use etat::{CLES_TOTAL, nom_valide, Action, Compte, Etat, Evenement, Groupe, 
 pub use magasin::{image_vierge, lire, Lu, Support, EMPLACEMENT};
 pub use mot_de_passe::{Cout, MOT_DE_PASSE_MAX, MOT_DE_PASSE_MIN};
 pub use piv::Carte;
-pub use totp::{CodeJuste, Graine};
+pub use totp::{Accord, CodeJuste, Graine};
 pub use registre::{Attente, Etape, Identite, Jeton, Planifie, Registre, Renouvellement, Seconde, Sources, SESSIONS_MAX};
 
 pub type Id = [u8; 16];
