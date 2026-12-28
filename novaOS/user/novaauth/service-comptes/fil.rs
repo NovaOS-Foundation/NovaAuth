@@ -55,6 +55,19 @@ pub const CLE_TENIR: u32 = 17;
 /// Zéro : l'efface. Le noyau l'efface aussi quand l'écran se masque ou que la session finit.
 pub const QR: u32 = 18;
 pub const QR_MAX: usize = 256;
+/// `detail` = 1 : un administrateur bloque les ports USB, pour tous ou pour le compte connecté.
+/// Ce qui sert à se connecter reste admis. 0 : ports ordinaires.
+pub const USB: u32 = 19;
+/// Ce que l'écran de connexion peut proposer : situation de la clé d'ouverture `OUVERTURE` |
+/// longueur d'un message << 8, puis ce message. Finit une demande `DE_CONNEXION`.
+pub const ACCUEIL: u32 = 20;
+pub const ACCUEIL_MAX: usize = 256;
+pub const S_ABSENTE: u32 = 0;
+/// Clé neuve : seul le premier compte peut être créé.
+pub const S_VIERGE: u32 = 1;
+pub const S_PRETE: u32 = 2;
+/// Personne ne peut se connecter ni créer de compte.
+pub const S_ILLISIBLE: u32 = 3;
 pub const VISIBLE: u32 = 1 << 16;
 
 // --- Service de fichiers, avec sa propre clé de portail ---------------------------
@@ -113,6 +126,9 @@ pub const DE_FIN: u32 = 1;
 pub const DE_VERROU: u32 = 2;
 /// La clé des comptes vient d'être ouverte : ses tâches ont besoin d'elle, pas d'une session.
 pub const DE_CLE: u32 = 3;
+/// Écran de connexion du noyau. La demande est le nom tapé, à connecter ou, sur une clé
+/// neuve, à créer.
+pub const DE_CONNEXION: u32 = 4;
 
 /// Identité : un octet pour l'administrateur, un pour le nombre de groupes, six à zéro,
 /// l'identifiant du compte et son nom complété de zéros, puis chaque groupe de même,

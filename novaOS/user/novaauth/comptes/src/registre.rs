@@ -4,7 +4,7 @@
 use crate::{
     Id, Refus, Resultat,
     coffre::{self, Cle, Cles, Code, Coffre, Lien, Moyen, Parts},
-    etat::{Action, Compte, DUREE_DEFAUT, DUREE_MAX, CLES_TOTAL, Etat, Evenement, GROUPES_MAX, Groupe, Methode, Statut, TABLE_MAX, TABLES_MAX, UTILISATEURS_MAX, nom_valide},
+    etat::{Action, Compte, DUREE_DEFAUT, DUREE_MAX, CLES_TOTAL, Etat, Evenement, GROUPES_MAX, Groupe, Methode, Manques, Statut, TABLE_MAX, TABLES_MAX, UTILISATEURS_MAX, nom_valide},
     fido::{CLES_MAX, Canal, CleNeuve, Demandeur, Inscrite, Panne, Touche},
     magasin::{self, Support},
     mot_de_passe::{self, Atelier, Cout, Empreinte, Scelleur},
@@ -185,6 +185,11 @@ struct Essais {
     libre: u64,
 }
 
+/// Millisecondes à attendre après autant d'essais manqués.
+fn attente(manques: u32) -> u64 {
+    manques.checked_sub(ESSAIS_LIBRES).map_or(0, |n| (1000 << n.min(20)).min(ATTENTE_MAX_MS))
+}
+
 pub struct Registre<S: Support> {
     support: S,
     etat: Etat,
@@ -200,10 +205,16 @@ pub struct Registre<S: Support> {
 }
 
 impl<S: Support> Registre<S> {
-    pub fn ouvrir(mut support: S, cout: Cout) -> Resultat<Self> {
+    /// Les essais manqués gardés sur le support comptent encore. Leur attente reprend entière :
+    /// l'heure de la machine se change, elle ne dit pas ce qui s'est écoulé.
+    pub fn ouvrir(mut support: S, cout: Cout, src: &mut impl Sources) -> Resultat<Self> {
         let lu = magasin::lire(&mut support)?;
+        let maintenant = src.instant();
+        let essais = lu.etat.manques.iter().map(|m| Essais {
+            compte: m.compte, codes: m.codes, manques: m.nombre, a_noter: m.a_noter, libre: maintenant + attente(m.nombre),
+        }).collect();
         Ok(Self {
-            support, etat: lu.etat, generation: lu.generation, cout, atelier: Atelier::default(), sessions: Vec::new(), essais: Vec::new(),
+            support, etat: lu.etat, generation: lu.generation, cout, atelier: Atelier::default(), sessions: Vec::new(), essais,
             retard: Vec::new(), ferme: false, repris: lu.repris,
         })
     }
@@ -220,6 +231,9 @@ impl<S: Support> Registre<S> {
     pub fn support(&self) -> &S {
         &self.support
     }
+    pub fn support_mut(&mut self) -> &mut S {
+        &mut self.support
+    }
     /// Faux après une écriture non confirmée : il faut relire le support.
     pub fn sur(&self) -> bool {
         !self.ferme
@@ -231,6 +245,9 @@ impl<S: Support> Registre<S> {
         }
         let mut neuf = self.etat.clone();
         f(&mut neuf)?;
+        neuf.manques = self.essais.iter().filter(|e| e.manques != 0 || e.a_noter != 0)
+            .filter(|e| e.compte == [0; 16] || neuf.compte(e.compte).is_some_and(|c| c.statut != Statut::Supprime))
+            .map(|e| Manques { compte: e.compte, codes: e.codes, nombre: e.manques, a_noter: e.a_noter }).collect();
         let g = self.generation.checked_add(1).ok_or(Refus::Plein)?;
         if let Err(e) = magasin::publier(&mut self.support, &neuf, g) {
             if e == Refus::Incertain {
@@ -282,7 +299,7 @@ impl<S: Support> Registre<S> {
         self.changer(|s| {
             s.domaine = domaine;
             s.groupes.push(Groupe { id: groupe, nom: nom.into(), membres: Vec::new() });
-            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur: true, groupe, epoque: 1, empreinte: Some(e), provisoire: false, chiffre: false, duree: DUREE_DEFAUT, exigee, coffre: None, totp: None, table: None });
+            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur: true, groupe, epoque: 1, empreinte: Some(e), provisoire: false, chiffre: false, duree: DUREE_DEFAUT, exigee, usb_bloque: false, coffre: None, totp: None, table: None });
             s.noter(Evenement { heure, action: Action::PremierCompte, auteur: id, cible: id, nombre: 1 });
             Ok(())
         })?;
@@ -321,8 +338,11 @@ impl<S: Support> Registre<S> {
         let e = &mut self.essais[i];
         e.manques = e.manques.saturating_add(1);
         e.a_noter = e.a_noter.saturating_add(1);
-        if let Some(n) = e.manques.checked_sub(ESSAIS_LIBRES) {
-            e.libre = fin + (1000 << n.min(20)).min(ATTENTE_MAX_MS);
+        e.libre = fin + attente(e.manques);
+        // Écrit avant de répondre : couper le PC n'efface pas un essai dont on connaît l'issue.
+        // L'attente borne aussi ces écritures, un inconnu ne peut pas user le support avec.
+        if !self.etat.comptes.is_empty() && self.support.present() && let Err(e) = self.changer(|_| Ok(())) {
+            return e;
         }
         Refus::Echec
     }
@@ -428,8 +448,8 @@ impl<S: Support> Registre<S> {
         parts.cle = self.sessions[self.session(j)?].parts.cle.clone();
         coffre::exige(self.coffre(id).and_then(|k| k.maitre(&parts, self.lien(id))))
     }
-    /// Essais manqués en attente, joints à la prochaine écriture acceptée : un
-    /// inconnu devant le clavier ne peut pas user le support.
+    /// Essais manqués pas encore notés, joints à la prochaine écriture acceptée : un
+    /// inconnu devant le clavier ne peut pas chasser les autres évènements du journal.
     fn essais_a_noter(&self, heure: u64) -> Vec<Evenement> {
         self.essais.iter().filter(|e| e.a_noter != 0).map(|e| Evenement {
             heure, action: Action::EssaisManques, auteur: [0; 16], cible: e.compte, nombre: e.a_noter,
@@ -438,14 +458,19 @@ impl<S: Support> Registre<S> {
     fn tracer(&mut self, action: Action, auteur: Id, cible: Id, heure: u64, f: impl FnOnce(&mut Etat) -> Resultat<()>) -> Resultat<()> {
         let manques = self.essais_a_noter(heure);
         let retard = self.retard.clone();
-        self.changer(|s| {
+        // Notés par cette écriture, ils ne sont plus à garder. Refusée, elle les laisse.
+        let avant: Vec<_> = self.essais.iter_mut().map(|e| core::mem::take(&mut e.a_noter)).collect();
+        let issue = self.changer(|s| {
             f(s)?;
             retard.into_iter().for_each(|e| s.noter(e));
             manques.into_iter().for_each(|e| s.noter(e));
             s.noter(Evenement { heure, action, auteur, cible, nombre: 1 });
             Ok(())
-        })?;
-        self.essais.iter_mut().for_each(|e| e.a_noter = 0);
+        });
+        if issue.is_err() {
+            self.essais.iter_mut().zip(avant).for_each(|(e, n)| e.a_noter = n);
+            return issue;
+        }
         self.retard.clear();
         Ok(())
     }
@@ -794,6 +819,50 @@ impl<S: Support> Registre<S> {
             Ok(())
         })
     }
+    // --- Ports USB ------------------------------------------------------------------------
+
+    /// Faut-il refuser les nouveaux appareils USB maintenant ? Sans session, seul le réglage
+    /// du serveur compte.
+    pub fn usb_bloque(&self, j: Option<&Jeton>) -> bool {
+        self.etat.usb_bloque || j.is_some_and(|j| self.compte_vu(j).is_some_and(|c| c.usb_bloque))
+    }
+    /// Réglages du serveur, puis du compte connecté.
+    pub fn usb(&self, j: &Jeton) -> Resultat<(bool, bool)> {
+        Ok((self.etat.usb_bloque, self.auteur(j)?.usb_bloque))
+    }
+    /// Compte d'une session, écran verrouillé compris.
+    fn compte_vu(&self, j: &Jeton) -> Option<&Compte> {
+        self.session(j).ok().and_then(|i| self.etat.compte(self.sessions[i].compte))
+    }
+    /// Bloque les ports USB d'un compte, ou de tout le serveur sans nom.
+    pub fn bloquer_usb(&mut self, j: &Jeton, nom: Option<&str>, src: &mut impl Sources) -> Resultat<()> {
+        let auteur = self.administrateur(j)?;
+        self.regler_usb(auteur, nom, true, src)
+    }
+    /// Affaiblit la machine : l'administrateur prouve à nouveau qui il est.
+    pub fn permettre_usb(&mut self, j: &Jeton, r: &Renouvellement, nom: Option<&str>, src: &mut impl Sources) -> Resultat<()> {
+        let auteur = self.administrateur(j)?;
+        if r.compte != auteur {
+            return Err(Refus::Interdit);
+        }
+        self.regler_usb(auteur, nom, false, src)
+    }
+    fn regler_usb(&mut self, auteur: Id, nom: Option<&str>, bloque: bool, src: &mut impl Sources) -> Resultat<()> {
+        let heure = src.heure();
+        let Some(nom) = nom else {
+            let action = if bloque { Action::BloquerUsbServeur } else { Action::PermettreUsbServeur };
+            return self.tracer(action, auteur, auteur, heure, |s| {
+                s.usb_bloque = bloque;
+                Ok(())
+            });
+        };
+        let id = self.cible(nom)?;
+        self.tracer(if bloque { Action::BloquerUsb } else { Action::PermettreUsb }, auteur, id, heure, |s| {
+            s.comptes.iter_mut().find(|c| c.id == id).ok_or(Refus::Absent)?.usb_bloque = bloque;
+            Ok(())
+        })
+    }
+
     fn garder_parts(&mut self, id: Id, maitre: &Cle) {
         let parts = self.parts_gardees(id, maitre);
         self.sessions.iter_mut().filter(|s| s.compte == id).for_each(|s| s.parts = parts.clone());
@@ -970,7 +1039,7 @@ impl<S: Support> Registre<S> {
         let (id, groupe, heure) = (src.alea(), src.alea(), src.heure());
         self.tracer(Action::Creer, auteur, id, heure, |s| {
             s.groupes.push(Groupe { id: groupe, nom: nom.into(), membres: Vec::new() });
-            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur, groupe, epoque: 1, empreinte: Some(e), provisoire: true, chiffre: false, duree: DUREE_DEFAUT, exigee, coffre: None, totp: None, table: None });
+            s.comptes.push(Compte { id, nom: nom.into(), statut: Statut::Actif, administrateur, groupe, epoque: 1, empreinte: Some(e), provisoire: true, chiffre: false, duree: DUREE_DEFAUT, exigee, usb_bloque: false, coffre: None, totp: None, table: None });
             Ok(())
         })
     }
@@ -1003,7 +1072,7 @@ impl<S: Support> Registre<S> {
             (c.statut, c.administrateur, c.empreinte) = (Statut::Supprime, false, None);
             // Sans son coffre, ce qu'il a chiffré est illisible pour toujours.
             (c.provisoire, c.chiffre, c.coffre, c.totp) = (false, false, None, None);
-            (c.table, c.exigee) = (None, None);
+            (c.table, c.exigee, c.usb_bloque) = (None, None, false);
             s.groupes.iter_mut().for_each(|g| g.membres.retain(|m| *m != id));
             // Son groupe principal part avec lui, sauf si quelqu'un s'en sert.
             let pris = s.comptes.iter().any(|c| c.groupe == propre);

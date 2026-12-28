@@ -73,6 +73,8 @@ pub struct Compte {
     /// Méthode exigée par un administrateur. Le compte l'inscrit à sa prochaine connexion, et
     /// ne peut plus s'en passer.
     pub exigee: Option<Methode>,
+    /// Plus aucun nouvel appareil USB pendant ses sessions, voir `Etat::usb_bloque`.
+    pub usb_bloque: bool,
     /// Absent jusqu'à la première connexion.
     pub(crate) coffre: Option<Coffre>,
     /// Codes à 6 chiffres. Jamais avec une clé de sécurité, qui prouve davantage.
@@ -140,6 +142,12 @@ pub enum Action {
     /// Carte à puce PIV ajoutée à un compte, ou retirée.
     AjouterCarte = 34,
     RetirerCarte = 35,
+    /// Ports USB bloqués pendant les sessions d'un compte, ou rendus.
+    BloquerUsb = 36,
+    PermettreUsb = 37,
+    /// De même pour tout le serveur. La cible est l'auteur.
+    BloquerUsbServeur = 38,
+    PermettreUsbServeur = 39,
 }
 impl Action {
     fn lire(n: u8) -> Option<Self> {
@@ -147,7 +155,8 @@ impl Action {
         [PremierCompte, Creer, Supprimer, Suspendre, Reactiver, MotDePasse, CreerGroupe, SupprimerGroupe, AjouterMembre,
          RetirerMembre, Ouvrir, EssaisManques, Verrouiller, Deverrouiller, Fermer, CreerCoffre, RouvrirCoffre, OuvrirParCode, OuvrirSurprotege, ChoisirDuree, RenouvelerCode,
          PoserTable, SupprimerTable, LireTable, RefuserTable, AjouterCle, RetirerCle, LibererCles, OuvrirSansCle,
-         ExigerMethode, LeverMethode, PoserTotp, RetirerTotp, AjouterCarte, RetirerCarte]
+         ExigerMethode, LeverMethode, PoserTotp, RetirerTotp, AjouterCarte, RetirerCarte,
+         BloquerUsb, PermettreUsb, BloquerUsbServeur, PermettreUsbServeur]
             .into_iter().find(|a| *a as u8 == n)
     }
 }
@@ -166,10 +175,32 @@ pub struct Evenement {
     pub nombre: u32,
 }
 
+/// Essais manqués, gardés pour que l'attente survive à un redémarrage.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Manques {
+    /// Zéro : noms inconnus, comptés ensemble.
+    pub compte: Id,
+    /// Codes à 6 chiffres, comptés à part.
+    pub codes: bool,
+    /// Depuis la dernière preuve juste.
+    pub nombre: u32,
+    /// Pas encore dans le journal des évènements.
+    pub a_noter: u32,
+}
+/// Deux compteurs par compte, et celui des noms inconnus.
+const MANQUES_MAX: usize = 2 * UTILISATEURS_MAX + 1;
+/// À la place d'un rang de compte.
+const INCONNUS: u8 = u8::MAX;
+const _: () = assert!(UTILISATEURS_MAX < INCONNUS as usize);
+
 #[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct Etat {
     /// Tiré au premier compte. Zéro : aucun compte n'a jamais existé.
     pub domaine: Id,
+    /// Plus aucun nouvel appareil USB, qui que ce soit de connecté. Restent le clavier du
+    /// démarrage, la clé de démarrage et les clés de sécurité.
+    pub usb_bloque: bool,
+    pub(crate) manques: Vec<Manques>,
     pub comptes: Vec<Compte>,
     pub groupes: Vec<Groupe>,
     /// Rang du plus ancien évènement gardé.
@@ -274,6 +305,7 @@ impl Etat {
 
     pub(crate) fn ecrire(&self) -> Vec<u8> {
         let mut v = Vec::from(self.domaine);
+        v.push(self.usb_bloque.into());
         ecrire_nombre(&mut v, self.comptes.len());
         for c in &self.comptes {
             v.extend(c.id);
@@ -287,7 +319,7 @@ impl Etat {
                 v.extend(e.sel);
                 v.extend(e.valeur);
             }
-            v.extend([u8::from(c.provisoire), u8::from(c.chiffre), c.duree, c.exigee.map_or(0, |m| m as u8)]);
+            v.extend([u8::from(c.provisoire), u8::from(c.chiffre), c.duree, c.exigee.map_or(0, |m| m as u8), c.usb_bloque.into()]);
             let enveloppes = c.coffre.as_ref().map_or(&[][..], |c| &c.enveloppes);
             ecrire_nombre(&mut v, enveloppes.len());
             for e in enveloppes {
@@ -326,6 +358,14 @@ impl Etat {
                 v.extend(t);
             }
         }
+        ecrire_nombre(&mut v, self.manques.len());
+        for m in &self.manques {
+            // Le rang du compte suffit, et prend moins de place que son identifiant.
+            v.push(self.comptes.iter().position(|c| c.id == m.compte).map_or(INCONNUS, |i| i as u8));
+            v.push(m.codes.into());
+            v.extend(m.nombre.to_le_bytes());
+            v.extend(m.a_noter.to_le_bytes());
+        }
         ecrire_nombre(&mut v, self.groupes.len());
         for g in &self.groupes {
             v.extend(g.id);
@@ -347,7 +387,7 @@ impl Etat {
 
     pub(crate) fn relire(octets: &[u8]) -> Resultat<Self> {
         let mut l = Lecture(octets);
-        let mut s = Self { domaine: l.fixe()?, ..Self::default() };
+        let mut s = Self { domaine: l.fixe()?, usb_bloque: l.booleen()?, ..Self::default() };
         for _ in 0..l.nombre(UTILISATEURS_MAX)? {
             let (id, nom) = (l.fixe()?, l.nom()?);
             let statut = match l.octet()? {
@@ -368,6 +408,7 @@ impl Etat {
                 0 => None,
                 n => Some(Methode::lire(n).ok_or(Refus::Illisible)?),
             };
+            let usb_bloque = l.booleen()?;
             let enveloppes = (0..l.nombre(ENVELOPPES_MAX)?).map(|_| {
                 let sceau = match l.octet()? {
                     1 => Sceau::Mot { cout: l.cout()?, sel: l.fixe()? },
@@ -399,7 +440,14 @@ impl Etat {
             } else {
                 None
             };
-            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, exigee, coffre, totp, table });
+            s.comptes.push(Compte { id, nom, statut, administrateur, groupe, epoque, empreinte, provisoire, chiffre, duree, exigee, usb_bloque, coffre, totp, table });
+        }
+        for _ in 0..l.nombre(MANQUES_MAX)? {
+            let compte = match l.octet()? {
+                INCONNUS => [0; 16],
+                i => s.comptes.get(usize::from(i)).ok_or(Refus::Illisible)?.id,
+            };
+            s.manques.push(Manques { compte, codes: l.booleen()?, nombre: l.u32()?, a_noter: l.u32()? });
         }
         for _ in 0..l.nombre(GROUPES_MAX)? {
             let (id, nom) = (l.fixe()?, l.nom()?);
@@ -439,7 +487,7 @@ impl Etat {
                 && c.totp.as_ref().is_none_or(|t| t.coherent() && c.coffre.as_ref().is_some_and(|k| !k.renforce()))
                 && c.duree <= DUREE_MAX
                 && (!c.chiffre || c.coffre.is_some())
-                && (!c.provisoire && c.exigee.is_none() || vivant)
+                && (!c.provisoire && c.exigee.is_none() && !c.usb_bloque || vivant)
                 && c.table.as_ref().is_none_or(|t| vivant && t.len() <= TABLE_MAX)
                 && (vivant && self.groupe(c.groupe).is_some() || !vivant && c.groupe == [0; 16] && !c.administrateur)
         });
@@ -452,7 +500,12 @@ impl Etat {
                         && self.compte(*m).is_some_and(|c| c.statut != Statut::Supprime && c.groupe != g.id)
                 })
         });
-        self.domaine != [0; 16] && self.administrateurs() != 0 && comptes && groupes && self.tables() <= TABLES_MAX && self.cles() <= CLES_TOTAL
+        let manques = self.manques.iter().enumerate().all(|(i, m)| {
+            (m.nombre != 0 || m.a_noter != 0)
+                && self.manques[..i].iter().all(|a| (a.compte, a.codes) != (m.compte, m.codes))
+                && (m.compte == [0; 16] && !m.codes || self.compte(m.compte).is_some_and(|c| c.statut != Statut::Supprime))
+        });
+        self.domaine != [0; 16] && self.administrateurs() != 0 && comptes && groupes && manques && self.tables() <= TABLES_MAX && self.cles() <= CLES_TOTAL
     }
 }
 impl Lecture<'_> {
@@ -488,11 +541,14 @@ mod tests {
             }).collect();
             s.comptes.push(Compte {
                 id: id(n), nom: nom(n), statut: Statut::Actif, administrateur: true, groupe: id(100 + n), epoque: 1,
-                empreinte: Some(Empreinte { cout, sel: [1; 16], valeur: [0; 32] }), provisoire: false, chiffre: true, duree: DUREE_MAX, exigee: Some(Methode::Yubikey),
+                empreinte: Some(Empreinte { cout, sel: [1; 16], valeur: [0; 32] }), provisoire: false, chiffre: true, duree: DUREE_MAX, exigee: Some(Methode::Yubikey), usb_bloque: true,
                 coffre: Some(Coffre { enveloppes, cles }), totp: None, table: Some(alloc::vec![b'a'; TABLES_MAX / UTILISATEURS_MAX]),
             });
             s.groupes.push(Groupe { id: id(100 + n), nom: nom(n), membres: (0..UTILISATEURS_MAX).filter(|m| *m != n).map(id).collect() });
         }
+        s.manques = (0..UTILISATEURS_MAX).flat_map(|n| [false, true].map(|codes| (id(n), codes))).chain([([0; 16], false)])
+            .map(|(compte, codes)| Manques { compte, codes, nombre: u32::MAX, a_noter: 1 }).collect();
+        assert_eq!(s.manques.len(), MANQUES_MAX);
         for _ in 0..EVENEMENTS_MAX {
             s.noter(Evenement { heure: 1, action: Action::Ouvrir, auteur: id(0), cible: id(0), nombre: 1 });
         }
